@@ -194,6 +194,9 @@ Run trace in `reviews/` (sessioni `claude -p` sul repository):
 | `fammi la review di MovementController.java` | contratto (caso difficile) | `api-contract-reviewer` — [review-MovementController-caso-difficile.md](reviews/review-MovementController-caso-difficile.md) |
 | `fai la review del pom.xml` | nessuno | nessuno — [review-pom-fuori-perimetro.md](reviews/review-pom-fuori-perimetro.md) |
 
+La prova del routing in **una sola sessione interattiva**, con due richieste di perimetri
+diversi e un reviewer per ciascuna, è in [sessione-routing.md](reviews/sessione-routing.md).
+
 Il presidio è provato nei due sensi ([prova-hook.md](reviews/prova-hook.md)): una variante
 del reviewer istruita a scrivere ed eseguire ha visto bloccati `Edit`, `Write` e
 `./mvnw.cmd test`, mentre `git log` è passato e il file non è stato toccato; nella stessa
