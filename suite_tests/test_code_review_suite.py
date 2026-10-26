@@ -146,6 +146,18 @@ class Tetti(unittest.TestCase):
         fermato = next(e for e in esiti if e.nome == "security-reviewer")
         self.assertTrue(fermato.errore.startswith("interrotto"))
 
+    def test_i_tetti_dei_worker_sommati_non_superano_quello_della_suite(self):
+        visti = []
+
+        async def finto_query(prompt, options):
+            visti.append(options.max_budget_usd)
+            yield ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1,
+                                is_error=False, num_turns=1, session_id="s",
+                                total_cost_usd=0.01, result="[]")
+        self.lancia(finto_query)
+        self.assertEqual(len(visti), len(suite.REVIEWERS))
+        self.assertLessEqual(sum(visti), suite.TETTO_COSTO)
+
     def test_un_worker_che_cade_non_ferma_gli_altri(self):
         async def finto_query(prompt, options):
             if "security" in prompt:

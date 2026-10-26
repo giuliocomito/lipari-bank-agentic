@@ -48,14 +48,19 @@ REVIEWERS = [
     ("security-reviewer", "Chi chiama, e cosa gli è permesso"),
 ]
 
-# Tetti del singolo worker: li fa rispettare l'SDK mentre il worker gira.
-MAX_TURNI_WORKER = 15
-TETTO_COSTO_WORKER = 1.50  # USD
-
 # Tetti della suite: li fa rispettare questo script, perché i worker non si vedono fra loro.
 TETTO_SECONDI = 600
 TETTO_COSTO = 5.00  # USD
 TETTO_TOKEN = 1_500_000
+
+# Tetti del singolo worker: li fa rispettare l'SDK mentre il worker gira.
+MAX_TURNI_WORKER = 15
+
+
+def tetto_costo_worker() -> float:
+    """La quota del tetto della suite: così la somma dei worker non può superarlo, anche
+    se finiscono tutti nello stesso istante e il controllo sul totale arriva tardi."""
+    return TETTO_COSTO / len(REVIEWERS)
 
 GRAVITA = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
 
@@ -138,7 +143,7 @@ async def esegui(esito: Esito, bersaglio: str, log: Log) -> None:
                 allowed_tools=STRUMENTI_APPROVATI,
                 disallowed_tools=STRUMENTI_VIETATI,
                 max_turns=MAX_TURNI_WORKER,
-                max_budget_usd=TETTO_COSTO_WORKER,
+                max_budget_usd=tetto_costo_worker(),
             ),
         ):
             if isinstance(msg, AssistantMessage) and msg.parent_tool_use_id is None:
@@ -422,11 +427,17 @@ def rendi_markdown(dati: dict) -> str:
 
 
 def main() -> int:
+    global TETTO_SECONDI, TETTO_COSTO
     parser = argparse.ArgumentParser(description="Code Review Suite del LipariBank")
     parser.add_argument("bersaglio", help="file, cartella o descrizione del cambiamento da rivedere")
     parser.add_argument("--fail-on", choices=GRAVITA,
                         help="esce con 4 se c'è almeno un rilievo di questa gravità o più grave")
+    parser.add_argument("--tetto-secondi", type=float, default=TETTO_SECONDI,
+                        help=f"durata massima della suite (default {TETTO_SECONDI})")
+    parser.add_argument("--tetto-costo", type=float, default=TETTO_COSTO,
+                        help=f"spesa massima della suite in USD (default {TETTO_COSTO})")
     args = parser.parse_args()
+    TETTO_SECONDI, TETTO_COSTO = args.tetto_secondi, args.tetto_costo
 
     cid = str(uuid.uuid4())
     log = Log(cid)
@@ -451,7 +462,7 @@ def main() -> int:
         "avvio": avvio,
         "interruzione": interruzione,
         "tetti": {"secondi": TETTO_SECONDI, "costo_usd": TETTO_COSTO, "token": TETTO_TOKEN,
-                  "turni_worker": MAX_TURNI_WORKER, "costo_worker_usd": TETTO_COSTO_WORKER},
+                  "turni_worker": MAX_TURNI_WORKER, "costo_worker_usd": tetto_costo_worker()},
         "consumo": consumo,
         "riepilogo": riepilogo(unici),
         "findings_totali": sum(len(e.findings) for e in esiti),

@@ -230,6 +230,7 @@ Il report finisce in `reviews/suite/report-<data>-<correlation id>.md` (per chi 
 `.json` (per la pipeline); ogni avvio e fine di worker è una riga in
 `.claude/logs/suite-audit.jsonl`. Codici di uscita: `0` completo, `3` interrotto da un
 tetto, `4` il cancello `--fail-on` ha trovato rilievi di quella gravità o più gravi.
+I tetti della suite si cambiano con `--tetto-secondi` e `--tetto-costo`.
 
 ### I quattro reviewer
 
@@ -245,10 +246,13 @@ tetto, `4` il cancello `--fail-on` ha trovato rilievi di quella gravità o più 
 - **Parallelo**: un task per worker, tutti creati insieme; la durata è quella del più lento.
 - **Tenuta ai guasti**: un worker che solleva, o la cui uscita non contiene un array JSON
   di rilievi, diventa una sezione fallita con il motivo; gli altri consegnano.
-- **Tetti su due livelli**: per worker, `max_turns=15` e `max_budget_usd=1.50`, che l'SDK
-  fa rispettare mentre il worker gira; sulla suite, 600 s, 5 USD e 1,5 M token, controllati
-  dallo script a ogni worker che finisce. Al superamento i worker ancora in corso vengono
-  cancellati e il run esce con `3`: non avvisa e prosegue.
+- **Tetti su due livelli**: per worker, `max_turns=15` e `max_budget_usd` pari a un quarto
+  del tetto della suite (1,25 USD), che l'SDK fa rispettare mentre il worker gira; sulla
+  suite, 600 s, 5 USD e 1,5 M token, controllati dallo script: il tempo di continuo, costo e
+  token a ogni worker che finisce. Il tetto per worker è la quota di quello della suite
+  perché il controllo sul totale arriva a worker finito: con 1,50 a testa quattro worker
+  potevano arrivare a 6 USD prima che lo script se ne accorgesse. Al superamento i worker
+  ancora in corso vengono cancellati e il run esce con `3`: non avvisa e prosegue.
 - **Il conto non si stima**: token, turni e costo arrivano dal `ResultMessage` di ogni worker.
 - **Niente scrittura**: `Edit`, `Write`, `MultiEdit`, `NotebookEdit` fra i vietati, in Bash
   solo `git diff/log/show/status/blame`; `setting_sources=["project"]` carica anche
@@ -256,7 +260,8 @@ tetto, `4` il cancello `--fail-on` ha trovato rilievi di quella gravità o più 
   ciascun reviewer.
 - **Test senza modello**: `suite_tests/` sostituisce `query()` con messaggi registrati e
   prova lettura del JSON, doppioni, gravità discordanti, parallelismo, tetti di tempo e
-  costo, worker che cade (`.venv/Scripts/python -m unittest discover -s suite_tests`).
+  costo, tetti dei worker che sommati non superano quello della suite, worker che cade
+  (`.venv/Scripts/python -m unittest discover -s suite_tests`).
 
 ### La regola di riconciliazione
 
@@ -310,6 +315,18 @@ contratto e sicurezza), 0 discordanti; per gravità 7 CRITICAL, 12 HIGH, 7 MEDIU
 Il run precedente (`6bbb1de0`, [report](reviews/suite/report-20261026-154000-6bbb1de0.md))
 è quello con la regola dei doppioni sbagliata: 66,6 s, $1,43 (cache ancora fredda).
 
+**I tetti reggono, provati su un run vero.** Run `9307a981` sul commit `720ba56` (il punto
+di partenza del LipariBank) con `--tetto-secondi 20`
+([report](reviews/suite/report-20261026-170326-9307a981.md)): i quattro partono alle
+17:03:01, il tetto scatta alle 17:03:21.056, i quattro risultano interrotti entro le
+17:03:26.144 (cinque secondi per chiudere i processi della CLI, nessuno rimasto attivo
+dopo), il report lo dichiara e lo script esce con `3`. Il costo dei worker interrotti non
+arriva: l'SDK lo riporta solo nel `ResultMessage`, che un worker fermato non consegna.
+
+**Il quarto reviewer parte da solo anche in sessione**: `fammi la review di
+JwtService.java`, senza nominarlo, è andata a `security-reviewer`
+([traccia](reviews/review-JwtService-sicurezza.md)).
+
 ### Cosa ho cambiato dell'ereditato di Gino, e perché
 
 | Ereditato | Cambiato in | Perché |
@@ -317,7 +334,7 @@ Il run precedente (`6bbb1de0`, [report](reviews/suite/report-20261026-154000-6bb
 | `for` + `await`: un reviewer dopo l'altro | un task per worker, attesi insieme | quattro minuti dove ne basta uno; «ogni reviewer parte quando il precedente ha finito» |
 | `REVIEWERS = ["code-reviewer"]` | i quattro reviewer per perimetro | il reviewer unico non esiste più dal Giorno 1 |
 | `Edit` fra gli strumenti | `Edit`/`Write` vietati, Bash solo git in lettura | una review non modifica ciò che recensisce |
-| nessun `max_turns` | `max_turns=15` e `max_budget_usd=1,50` per worker | è il reviewer «fermato a metà»: senza tetto la durata dipende dal caso |
+| nessun `max_turns` | `max_turns=15` e `max_budget_usd` (un quarto del tetto della suite) per worker | è il reviewer «fermato a metà»: senza tetto la durata dipende dal caso |
 | nessun costo nel report | token, turni e costo dal `ResultMessage`, totali e per worker | «a fine mese non ho idea di cosa aspettarmi» |
 | testo libero dei reviewer messo in fila | array JSON letto e validato, doppioni uniti, gravità discordanti dichiarate | il report si leggeva ma non si consumava, e lo stesso difetto compariva due volte |
 | nessun tetto sulla suite | tempo, costo e token che interrompono il run | un tetto che avvisa e prosegue non ferma la fattura |

@@ -1,0 +1,100 @@
+{
+  "correlation_id": "9307a981-9a61-4666-a958-5d5c7371b8bd",
+  "bersaglio": "il commit 720ba56 (git show 720ba56), il punto di partenza del LipariBank",
+  "avvio": "2026-10-26T17:03:01.047",
+  "interruzione": "durata oltre il tetto di 20.0s",
+  "tetti": {
+    "secondi": 20.0,
+    "costo_usd": 5.0,
+    "token": 1500000,
+    "turni_worker": 15,
+    "costo_worker_usd": 1.25
+  },
+  "consumo": {
+    "secondi": 25.095964300096966,
+    "token_in": 0,
+    "token_out": 0,
+    "token_cache_letti": 0,
+    "token_cache_scritti": 0,
+    "token": 0,
+    "costo_usd": 0.0
+  },
+  "riepilogo": {
+    "CRITICAL": 0,
+    "HIGH": 0,
+    "MEDIUM": 0,
+    "LOW": 0
+  },
+  "findings_totali": 0,
+  "findings": [],
+  "reviewer": [
+    {
+      "nome": "movement-flow-reviewer",
+      "descrizione": "Come si sposta il denaro",
+      "findings": [],
+      "scartati": 0,
+      "token_in": 0,
+      "token_out": 0,
+      "token_cache_letti": 0,
+      "token_cache_scritti": 0,
+      "costo": 0.0,
+      "turni": 0,
+      "secondi": 25.07392379990779,
+      "avvio": "2026-10-26T17:03:01.053",
+      "fine": "2026-10-26T17:03:26.131",
+      "esito_sdk": "",
+      "errore": "interrotto: durata oltre il tetto di 20.0s"
+    },
+    {
+      "nome": "amount-compliance-reviewer",
+      "descrizione": "Le regole sul valore di un importo",
+      "findings": [],
+      "scartati": 0,
+      "token_in": 0,
+      "token_out": 0,
+      "token_cache_letti": 0,
+      "token_cache_scritti": 0,
+      "costo": 0.0,
+      "turni": 0,
+      "secondi": 24.972523299977183,
+      "avvio": "2026-10-26T17:03:01.145",
+      "fine": "2026-10-26T17:03:26.120",
+      "esito_sdk": "",
+      "errore": "interrotto: durata oltre il tetto di 20.0s"
+    },
+    {
+      "nome": "api-contract-reviewer",
+      "descrizione": "Quello che vede il client",
+      "findings": [],
+      "scartati": 0,
+      "token_in": 0,
+      "token_out": 0,
+      "token_cache_letti": 0,
+      "token_cache_scritti": 0,
+      "costo": 0.0,
+      "turni": 0,
+      "secondi": 24.995872400002554,
+      "avvio": "2026-10-26T17:03:01.147",
+      "fine": "2026-10-26T17:03:26.144",
+      "esito_sdk": "",
+      "errore": "interrotto: durata oltre il tetto di 20.0s"
+    },
+    {
+      "nome": "security-reviewer",
+      "descrizione": "Chi chiama, e cosa gli è permesso",
+      "findings": [],
+      "scartati": 0,
+      "token_in": 0,
+      "token_out": 0,
+      "token_cache_letti": 0,
+      "token_cache_scritti": 0,
+      "costo": 0.0,
+      "turni": 0,
+      "secondi": 24.966311100055464,
+      "avvio": "2026-10-26T17:03:01.148",
+      "fine": "2026-10-26T17:03:26.116",
+      "esito_sdk": "",
+      "errore": "interrotto: durata oltre il tetto di 20.0s"
+    }
+  ]
+}
