@@ -15,13 +15,19 @@ un importo: questo da solo non sceglie niente):
    regolamentare) → `amount-compliance-reviewer`, qualunque sia il file.
    Se la richiesta nomina il contratto, l'API o un DTO, la regola 1 non scatta.
 2. Altrimenti decide **dove sta il file**:
-   - `*Controller.java`, `movement/dto/`, `GlobalExceptionHandler`, path pubblici di
-     `SecurityConfig`, endpoint nel README → `api-contract-reviewer`
+   - `*Controller.java`, `movement/dto/`, `GlobalExceptionHandler`, endpoint nel
+     README → `api-contract-reviewer`
    - `MovementService`, `Movement`, `MovementRepository`, `Account`,
      `AccountRepository`, changeset Liquibase di `account`/`movement` →
      `movement-flow-reviewer`
-3. File fuori da tutti e tre i perimetri (`pom.xml`, `Dockerfile`, `docker-compose.yml`,
-   `application.yml`, `security/Jwt*`, `CorrelationIdFilter`, test): **nessun reviewer**.
+   - `security/` (`JwtService`, `JwtFilter`, `SecurityConfig`), oppure una richiesta
+     che parla di autenticazione, autorizzazione, token o segreti →
+     `security-reviewer`. `AuthController` resta al contratto, salvo che la richiesta
+     parli del login come controllo di sicurezza.
+3. File fuori da tutti e quattro i perimetri (`pom.xml`, `Dockerfile`,
+   `docker-compose.yml`, `application.yml`, `CorrelationIdFilter`, test): **nessun
+   reviewer**, a meno che la richiesta parli di segreti in configurazione (allora
+   `security-reviewer`).
    Dillo, e se l'utente vuole comunque un parere rispondi tu, senza subagent.
 
 Non serve cercare il file prima di scegliere: la scelta dipende dalla richiesta e dal

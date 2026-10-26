@@ -7,6 +7,7 @@ const REVIEWERS = new Set([
   "movement-flow-reviewer",
   "amount-compliance-reviewer",
   "api-contract-reviewer",
+  "security-reviewer",
 ]);
 const GIT_IN_LETTURA = /^git\s+(diff|log|show|status|blame)(\s|$)/;
 const PERICOLOSI = /[;&|<>`$()\n]|--output|--ext-diff|--textconv/;

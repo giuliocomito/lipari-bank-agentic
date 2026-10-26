@@ -1,0 +1,903 @@
+{
+  "correlation_id": "75658988-4a62-4331-8886-466c88961721",
+  "bersaglio": "src/main/java/com/lipari/bank/",
+  "avvio": "2026-10-26T15:42:08.089",
+  "interruzione": null,
+  "tetti": {
+    "secondi": 600,
+    "costo_usd": 5.0,
+    "token": 1500000,
+    "turni_worker": 15,
+    "costo_worker_usd": 1.5
+  },
+  "consumo": {
+    "secondi": 67.962722199969,
+    "token_in": 16,
+    "token_out": 10053,
+    "token_cache_letti": 176191,
+    "token_cache_scritti": 25688,
+    "token": 211948,
+    "costo_usd": 0.7401531000000001
+  },
+  "riepilogo": {
+    "CRITICAL": 7,
+    "HIGH": 12,
+    "MEDIUM": 7,
+    "LOW": 0
+  },
+  "findings_totali": 27,
+  "findings": [
+    {
+      "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+      "line": 19,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "security-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "check": "4. Autorizzazione",
+          "finding": "getAccount restituisce il conto per id senza verificare che l'utente ne sia titolare. L'entità espone customer_id, IBAN e saldo di conti altrui.",
+          "proposed_fix": "Dopo findById, confrontare account.getCustomerId() con il customer dell'utente autenticato. Rifiutare l'accesso se differiscono."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+      "line": 28,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "security-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "check": "4. Autorizzazione",
+          "finding": "/with-movements restituisce con findAll() tutti i conti di tutti i clienti, con IBAN, saldi e movimenti, a qualunque utente autenticato. È una fuga di dati di tutta la clientela con una sola chiamata.",
+          "proposed_fix": "Sostituire findAll() con una query per customer_id dell'utente autenticato (findByCustomerId). Se serve una vista globale, riservarla a un ruolo amministrativo esplicito."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementController.java",
+      "line": 27,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "security-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "check": "4. Autorizzazione",
+          "finding": "listByAccount usa l'accountId della query string senza controllare la titolarità. Chiunque abbia un token valido legge l'estratto conto di qualunque conto enumerando gli id.",
+          "proposed_fix": "Verificare che il conto appartenga al customer dell'utente autenticato prima di interrogare movementRepo. In alternativa, ricavare i conti consentiti dall'identità e filtrare solo su quelli."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 29,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "movement-flow-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "movement-flow-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "CRITICAL",
+          "check": "2. Concorrenza sul saldo",
+          "finding": "I conti sono letti con findById, senza lock e senza @Version su Account. Due bonifici simultanei sullo stesso conto leggono lo stesso saldo e il secondo save sovrascrive il primo (lost update). Il controllo dei fondi può passare due volte e il denaro viene creato o perso.",
+          "proposed_fix": "Aggiungere in AccountRepository `@Lock(LockModeType.PESSIMISTIC_WRITE) @Query(\"select a from Account a where a.id = :id\") Optional<Account> findByIdForUpdate(Long id)`. Nel service bloccare i due conti in ordine deterministico (prima l'id minore) per evitare deadlock. In aggiunta, mettere `@Version Long version` su Account e la relativa colonna nel changeset."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 29,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "security-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "check": "4. Autorizzazione",
+          "finding": "Il conto di partenza si carica con il fromAccountId del body e non si verifica che appartenga all'utente del token. Qualsiasi utente autenticato può addebitare il conto di un altro verso un conto a sua scelta.",
+          "proposed_fix": "Passare al service l'identità autenticata (Authentication.getName()). Risolvere app_user.customer_id e verificare from.getCustomerId() == customerId prima di qualsiasi modifica. Se il controllo fallisce, lanciare AccessDeniedException."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 34,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "amount-compliance-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "amount-compliance-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "CRITICAL",
+          "check": "4. Soglie AML",
+          "finding": "Il trasferimento non applica nessuna soglia AML. Un bonifico sopra 10.000 EUR viene eseguito subito, senza segnalazione per verifica. Sopra 5.000 EUR non c'è registrazione nell'audit rafforzato.",
+          "proposed_fix": "Prima di toccare i saldi: se amount > 5000 (confronto con compareTo) scrivi un record nell'audit rafforzato persistito. Se amount > 10000 blocca l'esecuzione, metti l'operazione in stato PENDING_AML_REVIEW e rispondi di conseguenza. Tieni le soglie in configurazione."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/security/JwtService.java",
+      "line": 13,
+      "severity": "CRITICAL",
+      "severity_per_reviewer": {
+        "security-reviewer": "CRITICAL"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "check": "1. Segreti",
+          "finding": "La chiave di firma HMAC è una costante nel codice sorgente, quindi nel repository. Chi la legge può forgiare token validi per qualsiasi username e accedere come qualunque cliente.",
+          "proposed_fix": "Leggere la chiave da variabile d'ambiente o secret manager, ad esempio @Value(\"${jwt.secret}\") con jwt.secret=${JWT_SECRET}. Far fallire l'avvio se manca o se è più corta di 32 byte. Ruotare la chiave attuale, da considerare compromessa."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+      "line": 19,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "check": "2. Niente entity sul filo",
+          "finding": "GET /api/accounts/{id} restituisce l'entity Account. Il contratto include customerId, status, createdAt e i nomi delle colonne, e si lega allo schema del DB: ogni modifica all'entity cambia la risposta ai client.",
+          "proposed_fix": "Introdurre un AccountResponse (id, iban, balance, currency) e mapparlo nel controller. Aggiungere al DTO solo i campi che il client deve vedere."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+      "line": 33,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "check": "6. Esposizione dei dati",
+          "finding": "GET /api/accounts/with-movements restituisce una lista non paginata di record con entity Account e Movement dentro. Alla riga 28 findAll() e alla riga 29 tutti i movimenti di ogni conto (nonostante il commento dica 'più recenti') non hanno limite, quindi la risposta cresce senza tetto. Espone anche i conti di tutti i clienti.",
+          "proposed_fix": "Rispondere con Page<AccountWithMovementsResponse> usando DTO (non entity). Limitare i movimenti a un numero fisso dei più recenti (es. 20) e fissare un tetto alla size della pagina. Aggiornare il README."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/common/GlobalExceptionHandler.java",
+      "line": 11,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "check": "4. Formato degli errori",
+          "finding": "Non c'è un handler per MethodArgumentNotValidException. Il 400 di @Valid su TransferRequest esce nel formato di default di Spring, senza correlationId e senza il messaggio del vincolo. Il client vede due formati d'errore diversi.",
+          "proposed_fix": "Aggiungere @ExceptionHandler(MethodArgumentNotValidException.class) che risponde 400 con errorBody(...), con message costruito dai FieldError nella forma 'campo: messaggio', senza stack trace né classi interne."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/common/GlobalExceptionHandler.java",
+      "line": 19,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "check": "3. Codici di stato",
+          "finding": "L'handler di RuntimeException risponde 500 a errori che sono del client: JSON malformato (HttpMessageNotReadableException) e tipo errato di un path o query param, ad esempio GET /api/accounts/abc (MethodArgumentTypeMismatchException). Il client riceve 500 invece di 400.",
+          "proposed_fix": "Aggiungere handler espliciti per HttpMessageNotReadableException, MethodArgumentTypeMismatchException e MissingServletRequestParameterException, con 400 nel formato unico. Lasciare il 500 solo per le eccezioni davvero inattese."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/Movement.java",
+      "line": 30,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "amount-compliance-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "amount-compliance-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "HIGH",
+          "check": "6. Audit trail regolamentare",
+          "finding": "Il movimento persiste importo ed executedAt, ma non chi ha disposto l'operazione (userId) né il correlationId. Il correlationId esiste solo nell'MDC dei log. Per un trasferimento non si può ricostruire in modo regolamentare chi l'ha ordinato.",
+          "proposed_fix": "Aggiungi le colonne user_id e correlation_id (nullable = false) a Movement e al changeset Liquibase. Valorizzale in MovementService.transfer: userId dal SecurityContext, correlationId da MDC. Imposta executedAt come nullable = false."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementController.java",
+      "line": 26,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "check": "2. Niente entity sul filo",
+          "finding": "GET /api/movements restituisce List<Movement>: entity JPA sul filo, e senza paginazione né limite, quindi un conto con molti movimenti produce una risposta enorme. Se manca accountId, Spring risponde con il suo 400 di default, fuori dal formato errori.",
+          "proposed_fix": "Restituire Page<MovementResponse> (id, type, amount, counterpartyAccountId, description, executedAt) con Pageable e size massima. Gestire MissingServletRequestParameterException nel GlobalExceptionHandler."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 24,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "movement-flow-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "movement-flow-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "HIGH",
+          "check": "5. Idempotenza",
+          "finding": "transfer() non ha nessuna chiave di idempotenza. Un retry del client dopo un timeout, o un doppio invio, esegue un secondo bonifico identico e addebita due volte.",
+          "proposed_fix": "Richiedere un `idempotencyKey` (header o campo della richiesta). Salvarlo con vincolo UNIQUE su una tabella `transfer` o sui movimenti. Se la chiave esiste già, restituire l'esito del bonifico originale senza rieseguirlo."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 34,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "movement-flow-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "movement-flow-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "HIGH",
+          "check": "4. Stato dei conti",
+          "finding": "Prima di spostare denaro non si controlla che `status` sia ACTIVE su entrambi i conti, né che `currency` coincida. Un conto bloccato o chiuso può essere addebitato o accreditato. Un bonifico EUR verso un conto in altra valuta somma importi non omogenei.",
+          "proposed_fix": "Dopo aver caricato i conti: `if (!\"ACTIVE\".equals(from.getStatus()) || !\"ACTIVE\".equals(to.getStatus())) throw ...; if (!from.getCurrency().equals(to.getCurrency())) throw ...;`"
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 34,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "amount-compliance-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "amount-compliance-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "HIGH",
+          "check": "3. Limiti",
+          "finding": "Non c'è limite per operazione né limite giornaliero per cliente. Un solo trasferimento può svuotare il conto, e più trasferimenti nello stesso giorno non vengono cumulati.",
+          "proposed_fix": "Nel service, prima dell'addebito, verifica amount <= maxPerOperation. Poi somma i TRANSFER_OUT del giorno per il cliente (query su movement per executedAt nel giorno) e rifiuta se cumulato + amount supera il limite giornaliero."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/dto/TransferRequest.java",
+      "line": 17,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "amount-compliance-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "amount-compliance-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "HIGH",
+          "check": "2. Validazione dell'importo",
+          "finding": "L'importo ha solo il minimo 0.01. Mancano il massimo e il controllo di scala: 10.005 o 1.001 passano la validazione. Nel service non c'è nessuna rivalidazione, quindi una chiamata che non passa dal controller non incontra alcun controllo. Con più di due decimali il saldo si sposta di frazioni di centesimo, mentre il Movement persiste a scala 2: i due valori divergono.",
+          "proposed_fix": "Aggiungi @Digits(integer = 13, fraction = 2) e @DecimalMax con il massimo per operazione. Nel service ripeti i controlli: amount > 0, scale <= 2, <= massimo. Poi usa amount.setScale(2, RoundingMode.UNNECESSARY) o un RoundingMode dichiarato."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/web/AuthController.java",
+      "line": 25,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "HIGH",
+        "security-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer",
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "check": "3. Codici di stato",
+          "finding": "jdbc.queryForObject lancia EmptyResultDataAccessException per uno username inesistente. L'handler generico la trasforma in 500, mentre la password errata dà 401. Il controllo `hash == null` alla riga 29 non può mai scattare. Il client riceve 500 per credenziali sbagliate, e i due casi sono distinguibili dal codice di stato.",
+          "proposed_fix": "Usare query().stream().findFirst() o catturare EmptyResultDataAccessException, e rispondere 401 con lo stesso corpo e lo stesso codice della password errata."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "HIGH",
+          "check": "3. Autenticazione",
+          "finding": "queryForObject lancia EmptyResultDataAccessException se lo username non esiste, e finisce nel handler generico invece del ramo credenziali errate. Un utente esistente con password sbagliata e un utente inesistente producono risposte diverse, quindi il login rivela quali username esistono. Per gli username inesistenti manca anche il BCrypt, con una differenza di tempi misurabile.",
+          "proposed_fix": "Usare query().stream().findFirst() senza lanciare. Se l'utente manca, eseguire comunque encoder.matches contro un hash fittizio costante e restituire la stessa risposta del caso password errata. Controllare anche che username e password non siano null."
+        }
+      ]
+    },
+    {
+      "file": "src/main/resources/application.yml",
+      "line": 7,
+      "severity": "HIGH",
+      "severity_per_reviewer": {
+        "security-reviewer": "HIGH"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "HIGH",
+          "check": "1. Segreti",
+          "finding": "Utente e password del DB sono in chiaro nel file committato. Chi ha accesso al repository ha le credenziali del database.",
+          "proposed_fix": "Usare username: ${DB_USER} e password: ${DB_PASSWORD} da ambiente o secret manager. Ruotare la password attuale."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/common/GlobalExceptionHandler.java",
+      "line": 14,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "MEDIUM",
+          "check": "3. Codici di stato",
+          "finding": "Ogni IllegalArgumentException è un 400. Quindi 'source account not found' e 'target account not found' (MovementService righe 30 e 32) escono come 400 invece di 404, e 'insufficient funds' (riga 35) come 400 invece di 409. Il client non distingue input non valido, risorsa assente e conflitto di stato.",
+          "proposed_fix": "Introdurre eccezioni di dominio (AccountNotFoundException, InsufficientFundsException) e mapparle in handler dedicati a 404 e 409, lasciando 400 a IllegalArgumentException. Documentare i codici nel README."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 38,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "amount-compliance-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "amount-compliance-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "MEDIUM",
+          "check": "7. Valuta",
+          "finding": "Account ha una valuta (default EUR), ma il trasferimento sottrae e somma l'importo senza controllare che i due conti abbiano la stessa valuta. Su conti in valute diverse il saldo di destinazione si altera con un importo non convertito. TransferRequest non dichiara alcuna valuta.",
+          "proposed_fix": "Verifica from.getCurrency().equals(to.getCurrency()) e rifiuta in caso contrario, oppure prevedi una conversione dichiarata. Aggiungi la valuta al request e controllala sul conto di partenza."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 47,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "amount-compliance-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "amount-compliance-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "MEDIUM",
+          "check": "5. Frazionamento",
+          "finding": "Il service introduce o modifica le regole sull'importo, ma non valuta insieme più trasferimenti sotto soglia verso la stessa controparte nello stesso giorno. Con trasferimenti da 4.999 EUR ripetuti si aggira ogni soglia.",
+          "proposed_fix": "Somma gli importi delle operazioni del giorno per coppia (conto di partenza, counterpartyAccountId). Applica le soglie AML al cumulato, non solo alla singola operazione."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+      "line": 61,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "movement-flow-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "movement-flow-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "MEDIUM",
+          "check": "6. Ricostruibilità",
+          "finding": "I due Movement non hanno un identificativo comune: sono collegabili solo per controparti incrociate, che è ambiguo con più bonifici fra gli stessi conti. L'id restituito al client è quello del solo TRANSFER_OUT (out.getId()), quindi non identifica il bonifico nel suo insieme.",
+          "proposed_fix": "Generare un `transferId` (UUID) per ogni bonifico. Aggiungere la colonna `transfer_id` a movement (NOT NULL per i TRANSFER_*, con indice) e valorizzarla su entrambi i movimenti. Restituire quel transferId nella risposta."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/security/SecurityConfig.java",
+      "line": 30,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "security-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "security-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "MEDIUM",
+          "check": "5. Superficie pubblica",
+          "finding": "\"/actuator/**\" è aperto per intero. Oggi application.yml espone solo health e info, ma basta aggiungere un endpoint a management.endpoints.web.exposure.include (env, heapdump, ecc.) per renderlo pubblico senza nessun controllo.",
+          "proposed_fix": "Limitare il permitAll a \"/actuator/health/**\" (più \"/api/auth/login\" al posto di \"/api/auth/**\"). Lasciare il resto di actuator dietro autenticazione o su una porta di management interna."
+        }
+      ]
+    },
+    {
+      "file": "src/main/java/com/lipari/bank/web/AuthController.java",
+      "line": 21,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "api-contract-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "api-contract-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "MEDIUM",
+          "check": "5. Validazione in ingresso",
+          "finding": "Il body del login è Map<String, String> senza @Valid. Un body senza username o password non dà un 400 leggibile, perché body.get restituisce null e si arriva a un 500 o a un'eccezione interna. Il 401 alla riga 30 ha come corpo {\"error\": ...}, diverso dal formato timestamp/status/error/message/correlationId.",
+          "proposed_fix": "Creare un LoginRequest con @NotBlank username e password, usato con @Valid @RequestBody. Un LoginResponse tipizzato per il token. Il 401 passa per il formato unico degli errori, ad esempio con un'eccezione dedicata gestita nel GlobalExceptionHandler."
+        }
+      ]
+    },
+    {
+      "file": "src/main/resources/db/changelog/001-base-schema.yaml",
+      "line": 25,
+      "severity": "MEDIUM",
+      "severity_per_reviewer": {
+        "movement-flow-reviewer": "MEDIUM"
+      },
+      "discordanti": false,
+      "reviewers": [
+        "movement-flow-reviewer"
+      ],
+      "rilievi": [
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "MEDIUM",
+          "check": "3. Partita doppia",
+          "finding": "Il database non ha vincoli di integrità sul flusso: nessun CHECK `balance >= 0` su account e nessun CHECK sui valori di `movement.type`. Un difetto di concorrenza o un percorso di codice diverso può quindi lasciare saldi negativi o tipi di movimento non validi senza che il database lo impedisca.",
+          "proposed_fix": "Aggiungere un nuovo changeset (non modificare il 002) con `ALTER TABLE account ADD CONSTRAINT ck_account_balance_nonneg CHECK (balance >= 0)`, e un CHECK su movement.type limitato a DEPOSIT, WITHDRAW, TRANSFER_OUT, TRANSFER_IN."
+        }
+      ]
+    }
+  ],
+  "reviewer": [
+    {
+      "nome": "movement-flow-reviewer",
+      "descrizione": "Come si sposta il denaro",
+      "findings": [
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 29,
+          "check": "2. Concorrenza sul saldo",
+          "finding": "I conti sono letti con findById, senza lock e senza @Version su Account. Due bonifici simultanei sullo stesso conto leggono lo stesso saldo e il secondo save sovrascrive il primo (lost update). Il controllo dei fondi può passare due volte e il denaro viene creato o perso.",
+          "proposed_fix": "Aggiungere in AccountRepository `@Lock(LockModeType.PESSIMISTIC_WRITE) @Query(\"select a from Account a where a.id = :id\") Optional<Account> findByIdForUpdate(Long id)`. Nel service bloccare i due conti in ordine deterministico (prima l'id minore) per evitare deadlock. In aggiunta, mettere `@Version Long version` su Account e la relativa colonna nel changeset."
+        },
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 34,
+          "check": "4. Stato dei conti",
+          "finding": "Prima di spostare denaro non si controlla che `status` sia ACTIVE su entrambi i conti, né che `currency` coincida. Un conto bloccato o chiuso può essere addebitato o accreditato. Un bonifico EUR verso un conto in altra valuta somma importi non omogenei.",
+          "proposed_fix": "Dopo aver caricato i conti: `if (!\"ACTIVE\".equals(from.getStatus()) || !\"ACTIVE\".equals(to.getStatus())) throw ...; if (!from.getCurrency().equals(to.getCurrency())) throw ...;`"
+        },
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 24,
+          "check": "5. Idempotenza",
+          "finding": "transfer() non ha nessuna chiave di idempotenza. Un retry del client dopo un timeout, o un doppio invio, esegue un secondo bonifico identico e addebita due volte.",
+          "proposed_fix": "Richiedere un `idempotencyKey` (header o campo della richiesta). Salvarlo con vincolo UNIQUE su una tabella `transfer` o sui movimenti. Se la chiave esiste già, restituire l'esito del bonifico originale senza rieseguirlo."
+        },
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 61,
+          "check": "6. Ricostruibilità",
+          "finding": "I due Movement non hanno un identificativo comune: sono collegabili solo per controparti incrociate, che è ambiguo con più bonifici fra gli stessi conti. L'id restituito al client è quello del solo TRANSFER_OUT (out.getId()), quindi non identifica il bonifico nel suo insieme.",
+          "proposed_fix": "Generare un `transferId` (UUID) per ogni bonifico. Aggiungere la colonna `transfer_id` a movement (NOT NULL per i TRANSFER_*, con indice) e valorizzarla su entrambi i movimenti. Restituire quel transferId nella risposta."
+        },
+        {
+          "reviewer": "movement-flow-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/resources/db/changelog/001-base-schema.yaml",
+          "line": 25,
+          "check": "3. Partita doppia",
+          "finding": "Il database non ha vincoli di integrità sul flusso: nessun CHECK `balance >= 0` su account e nessun CHECK sui valori di `movement.type`. Un difetto di concorrenza o un percorso di codice diverso può quindi lasciare saldi negativi o tipi di movimento non validi senza che il database lo impedisca.",
+          "proposed_fix": "Aggiungere un nuovo changeset (non modificare il 002) con `ALTER TABLE account ADD CONSTRAINT ck_account_balance_nonneg CHECK (balance >= 0)`, e un CHECK su movement.type limitato a DEPOSIT, WITHDRAW, TRANSFER_OUT, TRANSFER_IN."
+        }
+      ],
+      "scartati": 0,
+      "token_in": 4,
+      "token_out": 2206,
+      "token_cache_letti": 45240,
+      "token_cache_scritti": 4903,
+      "costo": 0.14857900000000002,
+      "turni": 2,
+      "secondi": 43.65661049995106,
+      "avvio": "2026-10-26T15:42:08.093",
+      "fine": "2026-10-26T15:42:51.751",
+      "esito_sdk": "success",
+      "errore": null
+    },
+    {
+      "nome": "amount-compliance-reviewer",
+      "descrizione": "Le regole sul valore di un importo",
+      "findings": [
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 34,
+          "check": "4. Soglie AML",
+          "finding": "Il trasferimento non applica nessuna soglia AML. Un bonifico sopra 10.000 EUR viene eseguito subito, senza segnalazione per verifica. Sopra 5.000 EUR non c'è registrazione nell'audit rafforzato.",
+          "proposed_fix": "Prima di toccare i saldi: se amount > 5000 (confronto con compareTo) scrivi un record nell'audit rafforzato persistito. Se amount > 10000 blocca l'esecuzione, metti l'operazione in stato PENDING_AML_REVIEW e rispondi di conseguenza. Tieni le soglie in configurazione."
+        },
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 34,
+          "check": "3. Limiti",
+          "finding": "Non c'è limite per operazione né limite giornaliero per cliente. Un solo trasferimento può svuotare il conto, e più trasferimenti nello stesso giorno non vengono cumulati.",
+          "proposed_fix": "Nel service, prima dell'addebito, verifica amount <= maxPerOperation. Poi somma i TRANSFER_OUT del giorno per il cliente (query su movement per executedAt nel giorno) e rifiuta se cumulato + amount supera il limite giornaliero."
+        },
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/movement/dto/TransferRequest.java",
+          "line": 17,
+          "check": "2. Validazione dell'importo",
+          "finding": "L'importo ha solo il minimo 0.01. Mancano il massimo e il controllo di scala: 10.005 o 1.001 passano la validazione. Nel service non c'è nessuna rivalidazione, quindi una chiamata che non passa dal controller non incontra alcun controllo. Con più di due decimali il saldo si sposta di frazioni di centesimo, mentre il Movement persiste a scala 2: i due valori divergono.",
+          "proposed_fix": "Aggiungi @Digits(integer = 13, fraction = 2) e @DecimalMax con il massimo per operazione. Nel service ripeti i controlli: amount > 0, scale <= 2, <= massimo. Poi usa amount.setScale(2, RoundingMode.UNNECESSARY) o un RoundingMode dichiarato."
+        },
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/movement/Movement.java",
+          "line": 30,
+          "check": "6. Audit trail regolamentare",
+          "finding": "Il movimento persiste importo ed executedAt, ma non chi ha disposto l'operazione (userId) né il correlationId. Il correlationId esiste solo nell'MDC dei log. Per un trasferimento non si può ricostruire in modo regolamentare chi l'ha ordinato.",
+          "proposed_fix": "Aggiungi le colonne user_id e correlation_id (nullable = false) a Movement e al changeset Liquibase. Valorizzale in MovementService.transfer: userId dal SecurityContext, correlationId da MDC. Imposta executedAt come nullable = false."
+        },
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 38,
+          "check": "7. Valuta",
+          "finding": "Account ha una valuta (default EUR), ma il trasferimento sottrae e somma l'importo senza controllare che i due conti abbiano la stessa valuta. Su conti in valute diverse il saldo di destinazione si altera con un importo non convertito. TransferRequest non dichiara alcuna valuta.",
+          "proposed_fix": "Verifica from.getCurrency().equals(to.getCurrency()) e rifiuta in caso contrario, oppure prevedi una conversione dichiarata. Aggiungi la valuta al request e controllala sul conto di partenza."
+        },
+        {
+          "reviewer": "amount-compliance-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 47,
+          "check": "5. Frazionamento",
+          "finding": "Il service introduce o modifica le regole sull'importo, ma non valuta insieme più trasferimenti sotto soglia verso la stessa controparte nello stesso giorno. Con trasferimenti da 4.999 EUR ripetuti si aggira ogni soglia.",
+          "proposed_fix": "Somma gli importi delle operazioni del giorno per coppia (conto di partenza, counterpartyAccountId). Applica le soglie AML al cumulato, non solo alla singola operazione."
+        }
+      ],
+      "scartati": 0,
+      "token_in": 4,
+      "token_out": 2369,
+      "token_cache_letti": 40481,
+      "token_cache_scritti": 9881,
+      "costo": 0.1863228,
+      "turni": 2,
+      "secondi": 43.04949499992654,
+      "avvio": "2026-10-26T15:42:08.123",
+      "fine": "2026-10-26T15:42:51.174",
+      "esito_sdk": "success",
+      "errore": null
+    },
+    {
+      "nome": "api-contract-reviewer",
+      "descrizione": "Quello che vede il client",
+      "findings": [
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/common/GlobalExceptionHandler.java",
+          "line": 19,
+          "check": "3. Codici di stato",
+          "finding": "L'handler di RuntimeException risponde 500 a errori che sono del client: JSON malformato (HttpMessageNotReadableException) e tipo errato di un path o query param, ad esempio GET /api/accounts/abc (MethodArgumentTypeMismatchException). Il client riceve 500 invece di 400.",
+          "proposed_fix": "Aggiungere handler espliciti per HttpMessageNotReadableException, MethodArgumentTypeMismatchException e MissingServletRequestParameterException, con 400 nel formato unico. Lasciare il 500 solo per le eccezioni davvero inattese."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/common/GlobalExceptionHandler.java",
+          "line": 11,
+          "check": "4. Formato degli errori",
+          "finding": "Non c'è un handler per MethodArgumentNotValidException. Il 400 di @Valid su TransferRequest esce nel formato di default di Spring, senza correlationId e senza il messaggio del vincolo. Il client vede due formati d'errore diversi.",
+          "proposed_fix": "Aggiungere @ExceptionHandler(MethodArgumentNotValidException.class) che risponde 400 con errorBody(...), con message costruito dai FieldError nella forma 'campo: messaggio', senza stack trace né classi interne."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/web/AuthController.java",
+          "line": 25,
+          "check": "3. Codici di stato",
+          "finding": "jdbc.queryForObject lancia EmptyResultDataAccessException per uno username inesistente. L'handler generico la trasforma in 500, mentre la password errata dà 401. Il controllo `hash == null` alla riga 29 non può mai scattare. Il client riceve 500 per credenziali sbagliate, e i due casi sono distinguibili dal codice di stato.",
+          "proposed_fix": "Usare query().stream().findFirst() o catturare EmptyResultDataAccessException, e rispondere 401 con lo stesso corpo e lo stesso codice della password errata."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+          "line": 19,
+          "check": "2. Niente entity sul filo",
+          "finding": "GET /api/accounts/{id} restituisce l'entity Account. Il contratto include customerId, status, createdAt e i nomi delle colonne, e si lega allo schema del DB: ogni modifica all'entity cambia la risposta ai client.",
+          "proposed_fix": "Introdurre un AccountResponse (id, iban, balance, currency) e mapparlo nel controller. Aggiungere al DTO solo i campi che il client deve vedere."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+          "line": 33,
+          "check": "6. Esposizione dei dati",
+          "finding": "GET /api/accounts/with-movements restituisce una lista non paginata di record con entity Account e Movement dentro. Alla riga 28 findAll() e alla riga 29 tutti i movimenti di ogni conto (nonostante il commento dica 'più recenti') non hanno limite, quindi la risposta cresce senza tetto. Espone anche i conti di tutti i clienti.",
+          "proposed_fix": "Rispondere con Page<AccountWithMovementsResponse> usando DTO (non entity). Limitare i movimenti a un numero fisso dei più recenti (es. 20) e fissare un tetto alla size della pagina. Aggiornare il README."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/movement/MovementController.java",
+          "line": 26,
+          "check": "2. Niente entity sul filo",
+          "finding": "GET /api/movements restituisce List<Movement>: entity JPA sul filo, e senza paginazione né limite, quindi un conto con molti movimenti produce una risposta enorme. Se manca accountId, Spring risponde con il suo 400 di default, fuori dal formato errori.",
+          "proposed_fix": "Restituire Page<MovementResponse> (id, type, amount, counterpartyAccountId, description, executedAt) con Pageable e size massima. Gestire MissingServletRequestParameterException nel GlobalExceptionHandler."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/java/com/lipari/bank/common/GlobalExceptionHandler.java",
+          "line": 14,
+          "check": "3. Codici di stato",
+          "finding": "Ogni IllegalArgumentException è un 400. Quindi 'source account not found' e 'target account not found' (MovementService righe 30 e 32) escono come 400 invece di 404, e 'insufficient funds' (riga 35) come 400 invece di 409. Il client non distingue input non valido, risorsa assente e conflitto di stato.",
+          "proposed_fix": "Introdurre eccezioni di dominio (AccountNotFoundException, InsufficientFundsException) e mapparle in handler dedicati a 404 e 409, lasciando 400 a IllegalArgumentException. Documentare i codici nel README."
+        },
+        {
+          "reviewer": "api-contract-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/java/com/lipari/bank/web/AuthController.java",
+          "line": 21,
+          "check": "5. Validazione in ingresso",
+          "finding": "Il body del login è Map<String, String> senza @Valid. Un body senza username o password non dà un 400 leggibile, perché body.get restituisce null e si arriva a un 500 o a un'eccezione interna. Il 401 alla riga 30 ha come corpo {\"error\": ...}, diverso dal formato timestamp/status/error/message/correlationId.",
+          "proposed_fix": "Creare un LoginRequest con @NotBlank username e password, usato con @Valid @RequestBody. Un LoginResponse tipizzato per il token. Il 401 passa per il formato unico degli errori, ad esempio con un'eccezione dedicata gestita nel GlobalExceptionHandler."
+        }
+      ],
+      "scartati": 0,
+      "token_in": 4,
+      "token_out": 2930,
+      "token_cache_letti": 45238,
+      "token_cache_scritti": 5643,
+      "costo": 0.2178045,
+      "turni": 2,
+      "secondi": 67.92753129999619,
+      "avvio": "2026-10-26T15:42:08.125",
+      "fine": "2026-10-26T15:43:16.054",
+      "esito_sdk": "success",
+      "errore": null
+    },
+    {
+      "nome": "security-reviewer",
+      "descrizione": "Chi chiama, e cosa gli è permesso",
+      "findings": [
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/movement/MovementService.java",
+          "line": 29,
+          "check": "4. Autorizzazione",
+          "finding": "Il conto di partenza si carica con il fromAccountId del body e non si verifica che appartenga all'utente del token. Qualsiasi utente autenticato può addebitare il conto di un altro verso un conto a sua scelta.",
+          "proposed_fix": "Passare al service l'identità autenticata (Authentication.getName()). Risolvere app_user.customer_id e verificare from.getCustomerId() == customerId prima di qualsiasi modifica. Se il controllo fallisce, lanciare AccessDeniedException."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/movement/MovementController.java",
+          "line": 27,
+          "check": "4. Autorizzazione",
+          "finding": "listByAccount usa l'accountId della query string senza controllare la titolarità. Chiunque abbia un token valido legge l'estratto conto di qualunque conto enumerando gli id.",
+          "proposed_fix": "Verificare che il conto appartenga al customer dell'utente autenticato prima di interrogare movementRepo. In alternativa, ricavare i conti consentiti dall'identità e filtrare solo su quelli."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+          "line": 28,
+          "check": "4. Autorizzazione",
+          "finding": "/with-movements restituisce con findAll() tutti i conti di tutti i clienti, con IBAN, saldi e movimenti, a qualunque utente autenticato. È una fuga di dati di tutta la clientela con una sola chiamata.",
+          "proposed_fix": "Sostituire findAll() con una query per customer_id dell'utente autenticato (findByCustomerId). Se serve una vista globale, riservarla a un ruolo amministrativo esplicito."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/account/AccountController.java",
+          "line": 19,
+          "check": "4. Autorizzazione",
+          "finding": "getAccount restituisce il conto per id senza verificare che l'utente ne sia titolare. L'entità espone customer_id, IBAN e saldo di conti altrui.",
+          "proposed_fix": "Dopo findById, confrontare account.getCustomerId() con il customer dell'utente autenticato. Rifiutare l'accesso se differiscono."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "CRITICAL",
+          "file": "src/main/java/com/lipari/bank/security/JwtService.java",
+          "line": 13,
+          "check": "1. Segreti",
+          "finding": "La chiave di firma HMAC è una costante nel codice sorgente, quindi nel repository. Chi la legge può forgiare token validi per qualsiasi username e accedere come qualunque cliente.",
+          "proposed_fix": "Leggere la chiave da variabile d'ambiente o secret manager, ad esempio @Value(\"${jwt.secret}\") con jwt.secret=${JWT_SECRET}. Far fallire l'avvio se manca o se è più corta di 32 byte. Ruotare la chiave attuale, da considerare compromessa."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/resources/application.yml",
+          "line": 7,
+          "check": "1. Segreti",
+          "finding": "Utente e password del DB sono in chiaro nel file committato. Chi ha accesso al repository ha le credenziali del database.",
+          "proposed_fix": "Usare username: ${DB_USER} e password: ${DB_PASSWORD} da ambiente o secret manager. Ruotare la password attuale."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "HIGH",
+          "file": "src/main/java/com/lipari/bank/web/AuthController.java",
+          "line": 25,
+          "check": "3. Autenticazione",
+          "finding": "queryForObject lancia EmptyResultDataAccessException se lo username non esiste, e finisce nel handler generico invece del ramo credenziali errate. Un utente esistente con password sbagliata e un utente inesistente producono risposte diverse, quindi il login rivela quali username esistono. Per gli username inesistenti manca anche il BCrypt, con una differenza di tempi misurabile.",
+          "proposed_fix": "Usare query().stream().findFirst() senza lanciare. Se l'utente manca, eseguire comunque encoder.matches contro un hash fittizio costante e restituire la stessa risposta del caso password errata. Controllare anche che username e password non siano null."
+        },
+        {
+          "reviewer": "security-reviewer",
+          "severity": "MEDIUM",
+          "file": "src/main/java/com/lipari/bank/security/SecurityConfig.java",
+          "line": 30,
+          "check": "5. Superficie pubblica",
+          "finding": "\"/actuator/**\" è aperto per intero. Oggi application.yml espone solo health e info, ma basta aggiungere un endpoint a management.endpoints.web.exposure.include (env, heapdump, ecc.) per renderlo pubblico senza nessun controllo.",
+          "proposed_fix": "Limitare il permitAll a \"/actuator/health/**\" (più \"/api/auth/login\" al posto di \"/api/auth/**\"). Lasciare il resto di actuator dietro autenticazione o su una porta di management interna."
+        }
+      ],
+      "scartati": 0,
+      "token_in": 4,
+      "token_out": 2548,
+      "token_cache_letti": 45232,
+      "token_cache_scritti": 5261,
+      "costo": 0.18744680000000002,
+      "turni": 2,
+      "secondi": 54.64698489999864,
+      "avvio": "2026-10-26T15:42:08.126",
+      "fine": "2026-10-26T15:43:02.775",
+      "esito_sdk": "success",
+      "errore": null
+    }
+  ]
+}

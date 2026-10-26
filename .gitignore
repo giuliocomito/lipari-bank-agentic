@@ -15,3 +15,7 @@ target/
 
 # Traccia locale dei reviewer (hook review-audit)
 .claude/logs/
+
+# Ambiente Python della Code Review Suite
+.venv/
+__pycache__/

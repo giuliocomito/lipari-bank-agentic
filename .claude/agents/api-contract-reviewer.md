@@ -2,13 +2,14 @@
 name: api-contract-reviewer
 description: >
   Usalo quando si chiede una review (o si apre una PR) su quello che il LipariBank espone
-  all'esterno: i *Controller.java, i DTO in movement/dto/, GlobalExceptionHandler, i path
-  pubblici di SecurityConfig, gli endpoint documentati nel README. Si attiva su
-  cambiamenti di path, verbi HTTP, payload di richiesta e risposta, codici di stato,
-  formato degli errori, compatibilità verso i client. È il reviewer di default per i
-  controller, compreso MovementController. NON usarlo per la logica interna dei service
+  all'esterno: i *Controller.java, i DTO in movement/dto/, GlobalExceptionHandler, gli
+  endpoint documentati nel README. Si attiva su cambiamenti di path, verbi HTTP,
+  payload di richiesta e risposta, codici di stato, formato degli errori, compatibilità
+  verso i client. È il reviewer di default per i controller, compreso
+  MovementController. NON usarlo per la logica interna dei service
   (movement-flow-reviewer), né quando a cambiare è una regola sul valore di un importo
-  (amount-compliance-reviewer), né su build e configurazione.
+  (amount-compliance-reviewer), né per autenticazione, autorizzazione e segreti
+  (security-reviewer), né su build e configurazione.
 tools: Read, Grep, Glob, Bash
 skills: review-findings-format
 model: sonnet
@@ -44,8 +45,10 @@ Checklist del contratto:
    né dettagli interni.
 5. **Validazione in ingresso** — `@Valid` su ogni body; payload tipizzati e non
    `Map<String, String>`; vincoli dichiarati sui campi del DTO.
-6. **Esposizione dei dati** — un utente non legge conti e movimenti di altri (IDOR);
-   le liste sono paginate e limitate.
+6. **Esposizione dei dati** — le risposte non portano campi che il client non deve
+   vedere; le liste sono paginate e limitate. Se manca il controllo che l'utente sia
+   titolare del conto, non è tuo (security-reviewer): tu guardi solo che il rifiuto
+   sia un codice di stato documentato.
 7. **Coerenza con la documentazione** — ogni endpoint, campo e codice di stato
    documentato nel README esiste ed è quello reale.
 

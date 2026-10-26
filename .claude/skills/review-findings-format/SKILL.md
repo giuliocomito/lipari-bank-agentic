@@ -2,7 +2,7 @@
 name: review-findings-format
 description: >
   Formato unico dei rilievi di code review del LipariBank. Si applica ogni volta che un
-  reviewer (movement-flow, amount-compliance, api-contract o uno futuro) consegna i
+  reviewer (movement-flow, amount-compliance, api-contract, security o uno futuro) consegna i
   risultati di una review, e quando si aggregano o si confrontano rilievi di reviewer
   diversi. Non serve per scrivere o correggere codice.
 allowed-tools: []
@@ -38,10 +38,10 @@ Nessun rilievo: array vuoto `[]` e riepilogo con `0 rilievi`. È una risposta va
 
 ## Gravità
 
-- **CRITICAL** — può far perdere o duplicare denaro, o violare un obbligo di legge, già
-  in produzione.
+- **CRITICAL** — può far perdere o duplicare denaro, violare un obbligo di legge, o dare
+  a qualcuno l'accesso a conti o credenziali che non sono suoi, già in produzione.
 - **HIGH** — difetto reale che si manifesta in condizioni normali (concorrenza, retry,
-  input di un client).
+  input di un client, una richiesta costruita apposta).
 - **MEDIUM** — difetto che richiede condizioni particolari, o che rende difficile
   ricostruire cosa è successo.
 - **LOW** — miglioramento che non cambia il comportamento.

@@ -213,3 +213,125 @@ segnalare al tutor: in `001-base-schema.yaml` il tipo `DECIMAL(19,2)` va fra vir
 (dentro una mappa YAML in linea la virgola lo spezza e Liquibase fallisce con
 «Unexpected node: 2)»), e in `application.yml` il JDBC URL vuole
 `allowPublicKeyRetrieval=true` («Public Key Retrieval is not allowed»).
+
+## Code Review Suite
+
+Un solo comando fa partire i quattro reviewer insieme sullo stesso bersaglio, unisce i
+doppioni, segnala le gravità discordanti, ferma tutto se supera un tetto e consegna un
+report solo, con il conto in chiaro.
+
+```bash
+py -3 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements-suite.txt
+.venv/Scripts/python code_review_suite.py src/main/java/com/lipari/bank/ --fail-on CRITICAL
+```
+
+Il report finisce in `reviews/suite/report-<data>-<correlation id>.md` (per chi legge) e
+`.json` (per la pipeline); ogni avvio e fine di worker è una riga in
+`.claude/logs/suite-audit.jsonl`. Codici di uscita: `0` completo, `3` interrotto da un
+tetto, `4` il cancello `--fail-on` ha trovato rilievi di quella gravità o più gravi.
+
+### I quattro reviewer
+
+| reviewer | la domanda che si fa |
+|---|---|
+| `movement-flow-reviewer` | il denaro si sposta in modo corretto e consistente? |
+| `amount-compliance-reviewer` | questo importo rispetta le regole? |
+| `api-contract-reviewer` | cosa vede il client, e gli si rompe qualcosa? |
+| `security-reviewer` (nuovo) | chi sta chiamando, e il sistema glielo dovrebbe permettere? |
+
+### L'orchestratore, `code_review_suite.py`
+
+- **Parallelo**: un task per worker, tutti creati insieme; la durata è quella del più lento.
+- **Tenuta ai guasti**: un worker che solleva, o la cui uscita non contiene un array JSON
+  di rilievi, diventa una sezione fallita con il motivo; gli altri consegnano.
+- **Tetti su due livelli**: per worker, `max_turns=15` e `max_budget_usd=1.50`, che l'SDK
+  fa rispettare mentre il worker gira; sulla suite, 600 s, 5 USD e 1,5 M token, controllati
+  dallo script a ogni worker che finisce. Al superamento i worker ancora in corso vengono
+  cancellati e il run esce con `3`: non avvisa e prosegue.
+- **Il conto non si stima**: token, turni e costo arrivano dal `ResultMessage` di ogni worker.
+- **Niente scrittura**: `Edit`, `Write`, `MultiEdit`, `NotebookEdit` fra i vietati, in Bash
+  solo `git diff/log/show/status/blame`; `setting_sources=["project"]` carica anche
+  l'hook `reviewer-guard`, che nei run qui sotto ha registrato gli strumenti usati da
+  ciascun reviewer.
+- **Test senza modello**: `suite_tests/` sostituisce `query()` con messaggi registrati e
+  prova lettura del JSON, doppioni, gravità discordanti, parallelismo, tetti di tempo e
+  costo, worker che cade (`.venv/Scripts/python -m unittest discover -s suite_tests`).
+
+### La regola di riconciliazione
+
+**Gravità discordanti: si conservano entrambe, e per il cancello vale la più alta.**
+Il report ha due lettori: una persona, che deve vedere che due reviewer non sono
+d'accordo e perché, e una pipeline, che deve poter bloccare il merge senza interpretare.
+Scegliere in silenzio la più alta toglierebbe l'informazione alla persona; scegliere per
+competenza richiede una mappa materia → reviewer che il perimetro per domanda non dà.
+
+**Doppioni: stesso file, stessa riga, reviewer diversi, stesso difetto.** Il primo run
+univa su file + riga e ha prodotto 27 → 21 rilievi, ma 4 dei 5 gruppi erano difetti
+diversi sulla stessa riga (concorrenza sul saldo e autorizzazione sulla stessa `findById`;
+stato dei conti e soglie AML sullo stesso controllo), con una discordanza inventata.
+Ora due rilievi sono lo stesso difetto se condividono almeno due identificatori di codice
+o hanno un testo molto simile: nel dubbio non si unisce, perché un doppione costa un
+minuto di lettura, un'unione sbagliata costa un difetto perso.
+
+### Perché quattro e non sei
+
+Le quattro domande coprono denaro, regole, contratto e accesso; un quinto reviewer aggiunge
+spesa, durata e doppioni in modo lineare. Entra solo se, sugli stessi PR, trova rilievi che
+nessuno dei quattro trova.
+
+### Dove si può rompere
+
+- **reviewer mancante** (file in `.claude/agents/` rinominato): il subagent non esiste, il
+  worker non consegna l'array e finisce fra le sezioni fallite;
+- **uscita non interpretabile**: stessa sorte, con l'inizio della risposta nel report;
+- **tetto superato**: run interrotto, exit `3`, i worker fermati nel report col motivo;
+- **cartella sbagliata**: lo script lavora sempre dalla radice del repository
+  (`cwd` = cartella dello script), quindi la `.claude/` si trova anche lanciandolo da altrove.
+
+### Il run
+
+Run `75658988` del 26 ottobre 2026 su `src/main/java/com/lipari/bank/`
+([report](reviews/suite/report-20261026-154316-75658988.md)):
+
+| reviewer | avvio | fine | rilievi | token | costo |
+|---|---|---|:-:|--:|--:|
+| movement-flow | 15:42:08.093 | 15:42:51.751 | 5 | 52.353 | $0,149 |
+| amount-compliance | 15:42:08.123 | 15:42:51.174 | 6 | 52.735 | $0,186 |
+| api-contract | 15:42:08.125 | 15:43:16.054 | 8 | 53.815 | $0,218 |
+| security | 15:42:08.126 | 15:43:02.775 | 8 | 53.045 | $0,187 |
+
+I quattro partono entro 33 ms l'uno dall'altro: **durata 68,0 s**, quella del più lento,
+contro circa 209 s se fossero in sequenza (somma delle quattro durate). **Token 211.948**,
+**costo $0,74**. **Rilievi 27 consegnati, 26 unici** (un doppione, `AuthController:25`, da
+contratto e sicurezza), 0 discordanti; per gravità 7 CRITICAL, 12 HIGH, 7 MEDIUM. Con
+`--fail-on CRITICAL` il cancello ha chiuso con `4`.
+
+Il run precedente (`6bbb1de0`, [report](reviews/suite/report-20261026-154000-6bbb1de0.md))
+è quello con la regola dei doppioni sbagliata: 66,6 s, $1,43 (cache ancora fredda).
+
+### Cosa ho cambiato dell'ereditato di Gino, e perché
+
+| Ereditato | Cambiato in | Perché |
+|---|---|---|
+| `for` + `await`: un reviewer dopo l'altro | un task per worker, attesi insieme | quattro minuti dove ne basta uno; «ogni reviewer parte quando il precedente ha finito» |
+| `REVIEWERS = ["code-reviewer"]` | i quattro reviewer per perimetro | il reviewer unico non esiste più dal Giorno 1 |
+| `Edit` fra gli strumenti | `Edit`/`Write` vietati, Bash solo git in lettura | una review non modifica ciò che recensisce |
+| nessun `max_turns` | `max_turns=15` e `max_budget_usd=1,50` per worker | è il reviewer «fermato a metà»: senza tetto la durata dipende dal caso |
+| nessun costo nel report | token, turni e costo dal `ResultMessage`, totali e per worker | «a fine mese non ho idea di cosa aspettarmi» |
+| testo libero dei reviewer messo in fila | array JSON letto e validato, doppioni uniti, gravità discordanti dichiarate | il report si leggeva ma non si consumava, e lo stesso difetto compariva due volte |
+| nessun tetto sulla suite | tempo, costo e token che interrompono il run | un tetto che avvisa e prosegue non ferma la fattura |
+| `CORRELATION_ID = "review-local"` fisso | un UUID per run, nel log e nel nome del report | con decine di run al giorno è l'unico modo di ricostruirne uno |
+| `cwd="."` | la cartella dello script | lanciato da un'altra cartella non trovava la `.claude/` |
+
+### Cosa ha cambiato il quarto reviewer nell'impianto del Giorno 1
+
+- **skill del formato**: le gravità parlavano solo di denaro; ora CRITICAL e HIGH
+  comprendono anche l'accesso a conti o credenziali altrui, altrimenti la sicurezza non
+  sapeva come classificare un IDOR. Il resto del formato ha retto senza modifiche;
+- **titolarità del conto**: stava nella checklist dei movimenti (punto 5) e del contratto
+  (punto 6); ora è della sicurezza, e gli altri due la nominano fra le cose non loro;
+- **`reviewer-guard.mjs`**: aggiunto `security-reviewer`, altrimenti il nuovo reviewer
+  sarebbe stato l'unico senza presidio sulla scrittura;
+- **`CLAUDE.md`**: `security/` ha ora un reviewer, e i segreti in configurazione vanno alla
+  sicurezza se la richiesta ne parla.
