@@ -310,7 +310,9 @@ I quattro partono entro 33 ms l'uno dall'altro: **durata 68,0 s**, quella del pi
 contro circa 209 s se fossero in sequenza (somma delle quattro durate). **Token 211.948**,
 **costo $0,74**. **Rilievi 27 consegnati, 26 unici** (un doppione, `AuthController:25`, da
 contratto e sicurezza), 0 discordanti; per gravità 7 CRITICAL, 12 HIGH, 7 MEDIUM. Con
-`--fail-on CRITICAL` il cancello ha chiuso con `4`.
+`--fail-on CRITICAL` il cancello ha chiuso con `4`. Questo run è precedente alla correzione
+del tetto per worker (allora 1,50 USD): nessun worker si è avvicinato al tetto, il più caro
+è costato $0,218.
 
 Il run precedente (`6bbb1de0`, [report](reviews/suite/report-20261026-154000-6bbb1de0.md))
 è quello con la regola dei doppioni sbagliata: 66,6 s, $1,43 (cache ancora fredda).
