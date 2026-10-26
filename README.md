@@ -196,6 +196,9 @@ Run trace in `reviews/` (sessioni `claude -p` sul repository):
 
 La prova del routing in **una sola sessione interattiva**, con due richieste di perimetri
 diversi e un reviewer per ciascuna, è in [sessione-routing.md](reviews/sessione-routing.md).
+Gli screenshot della sessione mostrano i due reviewer partiti e i loro rilievi:
+[movement-flow-reviewer](reviews/routing-movement-flow-reviewer.png) e
+[api-contract-reviewer](reviews/routing-api-contract-reviewer.png).
 
 Il presidio è provato nei due sensi ([prova-hook.md](reviews/prova-hook.md)): una variante
 del reviewer istruita a scrivere ed eseguire ha visto bloccati `Edit`, `Write` e
