@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "finbank-mcp": {
+      "command": ".venv/Scripts/python",
+      "args": ["finbank-mcp/server.py"],
+      "env": {
+        "FINBANK_USERNAME": "${FINBANK_USERNAME}",
+        "FINBANK_PASSWORD": "${FINBANK_PASSWORD}",
+        "FINBANK_BASE_URL": "${FINBANK_BASE_URL:-http://localhost:8080}"
+      }
+    }
+  }
+}
