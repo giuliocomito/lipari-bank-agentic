@@ -106,7 +106,9 @@ class Consolidamento(unittest.TestCase):
         self.assertEqual(unici[0]["severity"], "HIGH")
 
 
-class Tetti(unittest.TestCase):
+class ConQueryFinto(unittest.TestCase):
+    """Log in una cartella temporanea e query() sostituita da un generatore finto."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.radice = mock.patch.object(suite, "RADICE", Path(self.tmp.name))
@@ -119,6 +121,9 @@ class Tetti(unittest.TestCase):
     def lancia(self, finto_query):
         with mock.patch.object(suite, "query", finto_query):
             return asyncio.run(suite.suite("bersaglio", suite.Log("test")))
+
+
+class Tetti(ConQueryFinto):
 
     def test_i_worker_partono_insieme(self):
         esiti, interruzione, secondi = self.lancia(risposta("[]", attesa=0.5))
@@ -170,6 +175,63 @@ class Tetti(unittest.TestCase):
         caduto = [e for e in esiti if e.errore]
         self.assertEqual([e.nome for e in caduto], ["security-reviewer"])
         self.assertIn("CLI non trovata", caduto[0].errore)
+
+
+def consuntivo(**campi):
+    """Un ResultMessage di successo; i campi passati sostituiscono quelli predefiniti."""
+    base = dict(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False,
+                num_turns=1, session_id="s", total_cost_usd=0.01, result="",
+                structured_output={"findings": []})
+    return ResultMessage(**{**base, **campi})
+
+
+class DifettiRiprodotti(ConQueryFinto):
+    """Un test per difetto della mappa: fallisce sul codice di partenza, passa dopo."""
+
+    def test_b1_eccezione_fuori_dal_try_rende_il_worker_fallito(self):
+        async def finto_query(prompt, options):
+            yield consuntivo()
+        with mock.patch.object(suite, "interpreta", side_effect=ValueError("rotto")):
+            esiti, interruzione, _ = self.lancia(finto_query)
+        self.assertTrue(all(e.errore and "rotto" in e.errore for e in esiti))
+        self.assertTrue(all(e.fine for e in esiti))
+
+    def test_b2_sforamento_di_una_risposta_non_interrompe_una_corsa_finita(self):
+        async def finto_query(prompt, options):
+            # ogni worker supera la propria quota del 2 per cento, come permette l'SDK
+            yield consuntivo(total_cost_usd=options.max_budget_usd * 1.02)
+        esiti, interruzione, _ = self.lancia(finto_query)
+        self.assertIsNone(interruzione)
+        self.assertTrue(all(e.errore is None for e in esiti))
+
+    def test_b4_un_array_vuoto_nel_testo_non_azzera_i_rilievi(self):
+        rilievo = RILIEVO % ("r", "HIGH")
+        async def finto_query(prompt, options):
+            yield consuntivo(result="Ho controllato [] niente\n[" + rilievo + "]",
+                             structured_output={"findings": [__import__("json").loads(rilievo)]})
+        esiti, _, _ = self.lancia(finto_query)
+        self.assertTrue(all(len(e.findings) == 1 for e in esiti))
+
+    def test_b6_le_opzioni_dicono_cio_che_dicono_i_commenti(self):
+        from claude_agent_sdk import ClaudeAgentOptions
+        from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
+        visti = []
+
+        async def finto_query(prompt, options):
+            visti.append(options)
+            yield consuntivo()
+        self.lancia(finto_query)
+
+        def flag(opzioni):
+            opzioni.cli_path = "claude"
+            return SubprocessCLITransport(prompt="x", options=opzioni)._build_command()
+        # Con setting_sources=None la CLI non riceve il flag e carica tutte le fonti:
+        # ["project"] serve a isolare la corsa da ~/.claude, non ad accendere .claude/.
+        self.assertFalse(any(a.startswith("--setting-sources") for a in flag(ClaudeAgentOptions())))
+        comando = flag(visti[0])
+        self.assertIn("--setting-sources=project", comando)
+        # Ciò che non è approvato viene negato: dontAsk lo rende esplicito.
+        self.assertEqual(comando[comando.index("--permission-mode") + 1], "dontAsk")
 
 
 if __name__ == "__main__":
