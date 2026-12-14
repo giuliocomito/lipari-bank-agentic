@@ -381,34 +381,30 @@ configurazione vanno alla sicurezza se la richiesta ne parla.
 
 ## MCP Server — FASE 3
 
-`finbank-mcp` dà agli agenti due cose che un prompt migliore non può dare: lo **stato
-reale dei conti** e il **regolamento letto da una fonte**, non ricordato. Tutto in sola
-lettura: nessun percorso del server muove denaro.
+`finbank-mcp` dà agli agenti lo stato reale dei conti e il regolamento della banca letto da una
+fonte. Lavora in sola lettura, e nessun suo percorso muove denaro.
 
-### Le primitive, e perché questa ripartizione
+### Le primitive e la loro ripartizione
 
 | primitiva | nome | perché è questa primitiva |
 |---|---|---|
-| tool | `get_account_balance(account_id)` | dato vivo e parametrico: il modello decide quando leggerlo |
-| tool | `list_recent_movements(account_id, limit≤20)` | idem; il tetto lo fissa lo schema del server, non chi chiama |
-| tool | `simulate_transfer_what_if(from, to, amount)` | è un calcolo sui conti veri: dice se il bonifico sarebbe ammesso, con saldi prima e dopo e articoli applicati, e non chiama mai l'endpoint del bonifico (`denaro_mosso: false`) |
-| resource | `finbank://policy/bonifici` | documento statico, letto e citato per articolo |
-| resource | `finbank://policy/aml` | idem; stesse soglie del reviewer di compliance (5.000 / 10.000 EUR) |
-| resource template | `finbank://policy/{documento}/articolo/{n}` | un solo articolo, per citarlo senza caricare il regolamento intero; documento o articolo inesistente → `ResourceError` |
-| prompt | `review_movimenti_con_dati_reali(file)` | il modo d'uso confezionato: review che verifica sui conti e cita la policy |
+| tool | `get_account_balance(account_id)` | dato vivo che il modello legge quando serve |
+| tool | `list_recent_movements(account_id, limit≤20)` | come il saldo, con il tetto fissato dal server |
+| tool | `simulate_transfer_what_if(from, to, amount)` | calcolo sui conti veri che non chiama l'endpoint del bonifico (`denaro_mosso: false`) |
+| resource | `finbank://policy/bonifici` | documento statico da citare per articolo |
+| resource | `finbank://policy/aml` | come la precedente, con le soglie del reviewer di compliance (5.000 e 10.000 EUR) |
+| resource template | `finbank://policy/{documento}/articolo/{n}` | un solo articolo; se manca, un `ResourceError` |
+| prompt | `review_movimenti_con_dati_reali(file)` | il modo d'uso del server, in una review che verifica i conti |
 
-**Tool o resource.** Tool quello che dipende da un argomento e va letto nel momento in
-cui serve (saldi, movimenti, simulazione); resource quello che è un documento uguale per
-tutti e va citato (le policy). I tre tool hanno un `title` e le quattro annotazioni
-(`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`,
-`openWorldHint: false`), un output schema tipizzato e la versione del server (1.1.0).
+Ho reso tool ciò che dipende da un argomento e va letto quando serve, e resource ciò che è un
+documento uguale per tutti e va citato. I tool hanno un titolo, le quattro annotazioni con
+`openWorldHint: false` e un output schema tipizzato; il server dichiara la versione 1.1.0.
 
-**Esporrei un tool che muove denaro?** No. Un agente che può eseguire un bonifico lo
-esegue, prima o poi, anche quando voleva solo verificare (è il caso 3 del Broken
-Project, ed è quello che lo starter di Gino faceva davvero). Al committente che insiste
-proporrei che l'agente **prepari** il bonifico — una disposizione in bozza, con la
-simulazione allegata — e che a eseguirlo sia una persona, con le sue credenziali, dal
-canale che ha già l'autorizzazione forte e l'audit.
+Non esporrei un tool che muove denaro, perché un agente che può eseguire un bonifico prima o poi
+lo esegue anche quando voleva solo verificarlo, come nel caso 3 del Broken Project e nello starter
+di Gino. A un committente che insistesse proporrei che l'agente prepari una disposizione in bozza
+con la simulazione allegata, e che a eseguirla sia una persona dal canale che ha già
+l'autorizzazione forte e l'audit.
 
 ### Come si avvia e come si verifica
 
@@ -420,90 +416,79 @@ export FINBANK_USERNAME=alice FINBANK_PASSWORD=alice123   # utente di esempio de
 npx -y @modelcontextprotocol/inspector@0.17.2 --cli .venv/Scripts/python finbank-mcp/server.py --method tools/list
 ```
 
-Il server parla su stdio: non apre porte, e lo avvia il client che lo usa. È dichiarato
-in [`.mcp.json`](.mcp.json) con la chiave `mcpServers`, senza credenziali nel file:
-`${FINBANK_USERNAME}` e `${FINBANK_PASSWORD}` arrivano dall'ambiente della sessione.
-La verifica con Inspector — primitive esposte, chiamate vere, casi limite, saldi
-invariati dopo le simulazioni — è in [reviews/mcp/inspector-verifica.md](reviews/mcp/inspector-verifica.md).
+Il server comunica su stdio, quindi non apre porte e lo avvia il client che lo usa. L'ho dichiarato
+in [`.mcp.json`](.mcp.json) senza credenziali, che arrivano dall'ambiente come `${FINBANK_USERNAME}`
+e `${FINBANK_PASSWORD}`. La verifica con Inspector è in
+[reviews/mcp/inspector-verifica.md](reviews/mcp/inspector-verifica.md).
 
-**Errori, mai valori inventati.** Conto inesistente, backend che non risponde, credenziali
-mancanti o rifiutate, risposta inattesa: ogni caso è un errore esplicito dello strumento,
-mai una lista vuota o un saldo di ripiego. **Campi minimi**: il saldo restituisce id,
-saldo, valuta e stato (niente IBAN né cliente); un movimento tipo, importo, controparte
-e istante.
+Ogni guasto, dal conto inesistente al backend spento alle credenziali rifiutate, produce un errore
+esplicito e mai una lista vuota o un saldo di ripiego. Il saldo riporta solo id, saldo, valuta e
+stato, e un movimento solo tipo, importo, controparte e istante.
 
 ### Come si autentica, e con quale identità
 
-Il LipariBank protegge tutto tranne login e health, quindi il server è un client come un
-altro: alla prima chiamata fa login con `FINBANK_USERNAME`/`FINBANK_PASSWORD`, tiene il
-token in memoria e, a un 401 o a un 403, rifà login una volta sola: il backend non
-configura un entry point di autenticazione, quindi Spring Security risponde 403, non
-401, a un token scaduto, e il JWT dura un'ora. La protezione del backend non è stata
-toccata.
+Il LipariBank protegge tutto tranne login e health, quindi il server esegue il login con
+`FINBANK_USERNAME` e `FINBANK_PASSWORD`, tiene il token in memoria e lo rinnova una volta sola a un
+401 o a un 403. Il backend risponde 403 a un token scaduto, che dura un'ora, perché non configura
+un entry point di autenticazione; la sua protezione è rimasta invariata.
 
-L'identità oggi è un'**utenza unica del server** (in locale `alice`, un utente del seed):
-in audit tutte le letture risultano fatte da quell'utenza, e alla domanda della
-compliance «chi ha chiesto quel saldo» il backend non sa rispondere. Il registro del
-server (`.claude/logs/finbank-mcp.jsonl`, una riga per invocazione con strumento,
-argomenti, esito e identità) colma in parte il buco. La strada giusta è propagare
-l'identità dell'utente finale (il suo token passato al server, con scope di sola lettura
-sui soli suoi conti), che con il trasporto stdio in locale al server non arriva; in
-produzione servirebbe almeno un'utenza di servizio dedicata e in sola lettura, non quella
-di un cliente. Oggi inoltre `GET /api/accounts/{id}` non verifica la titolarità (il
-rilievo IDOR del Giorno 2), quindi l'utenza del server legge qualunque conto.
+L'identità è un'utenza unica del server, in locale l'utente `alice` del seed, quindi il backend
+attribuisce a quell'utenza ogni lettura e non sa dire alla compliance chi ha chiesto un saldo. Il registro del server
+(`.claude/logs/finbank-mcp.jsonl`) colma in parte la lacuna. La soluzione corretta è propagare
+l'identità dell'utente finale, che su stdio in locale non arriva al server; in produzione
+servirebbe almeno un'utenza di servizio dedicata e in sola lettura. Poiché `GET /api/accounts/{id}`
+non verifica la titolarità (il rilievo IDOR del Giorno 2), oggi l'utenza del server legge
+qualunque conto.
 
 ### La prova con il reviewer del Giorno 1
 
-`movement-flow-reviewer` ha i tre tool e le due resource nella sua allowlist e, nel
-prompt, la sezione su quando leggere un dato vero invece di dedurlo e cosa fare quando
-la simulazione dice che l'operazione fallirebbe.
-
-[`finbank-mcp/prova_review.py`](finbank-mcp/prova_review.py) apre una sessione vera con
-lo stesso `.mcp.json`, chiede quali strumenti MCP ci sono (compaiono i tre di
-`finbank-mcp` e le due policy), poi chiede «Fammi la review di MovementService.java»
-senza nominare gli strumenti. Nella traccia ([reviews/mcp/prova-review-20261102-092208.md](reviews/mcp/prova-review-20261102-092208.md))
-il reviewer, da solo, legge `finbank://policy/bonifici`, chiama `get_account_balance` sui
-conti 1 e 2 e `simulate_transfer_what_if(1, 2, 100)`; le stesse tre chiamate compaiono
-nel registro del server con orario ed esito. I rilievi citano il dato letto («conto 1 =
-900.00 EUR») e gli articoli della policy. Saldi prima e dopo la review: 900.00 e 600.00.
+`movement-flow-reviewer` ha i tool e le resource nella sua allowlist, e il suo prompt spiega
+quando leggere un dato vero invece di dedurlo.
+[`finbank-mcp/prova_review.py`](finbank-mcp/prova_review.py) apre una sessione vera con lo stesso
+`.mcp.json` e chiede «Fammi la review di MovementService.java» senza nominare gli strumenti. Nella traccia
+([reviews/mcp/prova-review-20261102-092208.md](reviews/mcp/prova-review-20261102-092208.md)) il
+reviewer legge da solo `finbank://policy/bonifici`, chiama `get_account_balance` sui conti 1 e 2 e
+`simulate_transfer_what_if(1, 2, 100)`, e le stesse tre chiamate compaiono nel registro del server
+con orario ed esito. I rilievi citano il dato letto («conto 1 = 900.00 EUR») e gli articoli della
+policy, e i saldi restano 900.00 e 600.00 prima e dopo la review.
 
 ### Cosa ho cambiato dello starter di Gino, e perché
 
 | Ereditato | Cambiato in | Perché |
 |---|---|---|
-| `execute_transfer` che fa la POST del bonifico | eliminato; al suo posto `simulate_transfer_what_if` in sola lettura | «i soldi si sono mossi davvero»: un reviewer non deve poterlo fare |
-| `--host 0.0.0.0` su HTTP, senza autenticazione | trasporto stdio, nessuna porta | «l'ho aperto su tutte le interfacce»: chiunque in rete leggeva i saldi |
-| descrizione «Get balance.» | descrizioni che dicono quando usare il tool | «spesso non lo usa»: il modello sceglie dalla descrizione |
-| tipi larghi (`id: int`, `amount: float`, ritorno `Any`) | `account_id` > 0 descritto, `limit` 1–20, `amount` decimale | «così non davano errore»: il modello indovinava, e un float sbaglia gli importi |
-| nessun login: chiamate senza token | login da variabili d'ambiente, token in memoria, rinnovo al 401 o al 403 | il backend rifiuta tutto tranne login e health, e a un token scaduto risponde 403 |
-| `response.json()` restituito com'è | campi minimi; importi letti in decimale | esponeva IBAN e cliente; `900.00` diventava `900.0` |
-| nessuna gestione degli errori | errore esplicito per conto assente, backend giù, credenziali | un risultato vuoto viene preso per un dato |
-| policy «si leggono dal repository» | due resource `finbank://policy/…` | la compliance vuole il regolamento citato da una fonte, non ricordato |
+| `execute_transfer`, che esegue la POST del bonifico | `simulate_transfer_what_if` in sola lettura | «i soldi si sono mossi davvero» |
+| `--host 0.0.0.0` su HTTP, senza autenticazione | trasporto stdio, senza porte | chiunque in rete leggeva i saldi |
+| descrizione «Get balance.» | descrizioni che dicono quando usare il tool | il modello sceglie dalla descrizione |
+| tipi larghi (`id: int`, `amount: float`, ritorno `Any`) | `account_id` positivo, `limit` da 1 a 20, `amount` decimale | il modello indovinava, e un float sbaglia gli importi |
+| chiamate senza token | login dall'ambiente, token in memoria, rinnovo al 401 o al 403 | il backend rifiuta tutto tranne login e health |
+| `response.json()` restituito senza filtri | campi minimi, importi in decimale | esponeva IBAN e cliente, e `900.00` diventava `900.0` |
+| nessuna gestione degli errori | errori espliciti | un risultato vuoto viene scambiato per un dato |
+| policy da leggere nel repository | due resource `finbank://policy/…` | la compliance vuole il regolamento citato da una fonte |
 
 ### Rifacimento dopo il checkpoint
 
-Che cosa è cambiato e perché; il dettaglio, con fonti e prove, è in [docs/giorno-3.md](docs/giorno-3.md).
+Il dettaglio di ogni modifica, con le fonti e le prove, è in [docs/giorno-3.md](docs/giorno-3.md).
 
-- Rinnovo del token sul 403. Il backend risponde 403 a un token scaduto: prima, dopo un'ora, ogni strumento falliva; il ramo d'errore che non veniva mai raggiunto ora segnala il rifiuto ripetuto.
-- Test automatici in `finbank-mcp/tests/`, con `Client(mcp)` in-memory e un LipariBank finto (`httpx.MockTransport`): la verifica non dipende più solo dall'Inspector manuale.
-- Impronta di `tools/list` salvata nel repository: un cambio di nomi, descrizioni o schemi fa fallire i test, difesa contro il rug pull; fastmcp e httpx hanno la versione fissata.
-- Output schema tipizzato, annotazioni complete, versione 1.1.0: il client sa che cosa riceve e che il server lavora su un sistema chiuso.
-- «in_verifica» sopra 10.000 EUR: la Policy AML, art. 2, vieta di eseguire l'operazione prima della verifica, e un esito «ammesso» lo nascondeva.
-- Audit nel middleware: ora il registro contiene anche le chiamate respinte dallo schema o dal limite di frequenza e le eccezioni impreviste.
-- `mask_error_details`: un'eccezione interna arriva al modello come messaggio generico, mentre la causa resta nel registro.
-- Rate limiting con `RateLimitingMiddleware`: la specifica lo impone al server.
-- Correlation id: l'id di ogni invocazione arriva al backend in `X-Correlation-Id`, così registro del server e log del LipariBank si collegano (Policy AML, art. 1).
-- Resource template per articolo: il reviewer cita il testo esatto di un solo articolo.
+- Il server rinnova il token anche sul 403, perché prima, dopo un'ora, ogni strumento falliva.
+- I test in `finbank-mcp/tests/` usano il client in-memory e un LipariBank finto, quindi la verifica non dipende più solo dall'Inspector.
+- L'impronta di `tools/list` fa fallire i test a ogni cambio dell'interfaccia e difende dal rug pull; fastmcp e httpx hanno la versione fissata.
+- Output schema, annotazioni complete e versione 1.1.0 dicono al client che cosa riceve.
+- Sopra 10.000 EUR l'esito è `in_verifica`, perché la Policy AML, art. 2, vieta di eseguire l'operazione prima della verifica.
+- L'audit sta in un middleware, che registra anche le chiamate respinte e le eccezioni impreviste.
+- Con `mask_error_details` un'eccezione interna arriva al modello come messaggio generico, e la causa resta nel registro.
+- Il rate limiting soddisfa un obbligo che la specifica pone al server.
+- Il correlation id arriva al backend in `X-Correlation-Id` e collega i due registri (Policy AML, art. 1).
+- Il resource template permette al reviewer di citare un solo articolo.
 
 ## Tassonomia degli asset
 
 | # | asset | dove | a cosa serve |
 |---|---|---|---|
-| 1 | Istruzioni di progetto | [`CLAUDE.md`](CLAUDE.md) | la regola di instradamento: un reviewer per richiesta |
-| 2 | Impostazioni e permessi | [`.claude/settings.json`](.claude/settings.json) | permessi condivisi dal team e registrazione degli hook |
+| 1 | Istruzioni di progetto | [`CLAUDE.md`](CLAUDE.md) | contiene la regola di instradamento, un reviewer per richiesta |
+| 2 | Impostazioni e permessi | [`.claude/settings.json`](.claude/settings.json) | raccoglie i permessi condivisi dal team e registra gli hook |
 | 3 | Subagent | [`.claude/agents/`](.claude/agents/) | quattro reviewer con perimetri disgiunti e strumenti di sola lettura |
 | 4 | Skill | [`.claude/skills/review-findings-format/`](.claude/skills/review-findings-format/SKILL.md) | il formato unico dei rilievi, caricato da tutti i reviewer |
-| 5 | Hook | [`.claude/hooks/`](.claude/hooks/) | il presidio che impedisce ai reviewer di scrivere, e il registro di audit |
-| 6 | Slash command | [`.claude/skills/review-pr/SKILL.md`](.claude/skills/review-pr/SKILL.md) | `/review-pr [rif]`: la regola di instradamento applicata a ogni file cambiato |
-| 7 | Orchestratore multi-agente | [`code_review_suite.py`](code_review_suite.py) | i quattro reviewer in parallelo, con tetti, doppioni uniti e report unico |
-| 8 | Server MCP | [`finbank-mcp/`](finbank-mcp/server.py) + [`.mcp.json`](.mcp.json) | saldi, movimenti e simulazioni veri, e la policy citabile, in sola lettura; test in [`finbank-mcp/tests/`](finbank-mcp/tests/test_server.py) |
+| 5 | Hook | [`.claude/hooks/`](.claude/hooks/) | il presidio che impedisce ai reviewer di scrivere e il registro di audit |
+| 6 | Slash command | [`.claude/skills/review-pr/SKILL.md`](.claude/skills/review-pr/SKILL.md) | `/review-pr [rif]` applica la regola di instradamento a ogni file cambiato |
+| 7 | Orchestratore multi-agente | [`code_review_suite.py`](code_review_suite.py) | esegue i quattro reviewer in parallelo, con tetti, doppioni uniti e report unico |
+| 8 | Server MCP | [`finbank-mcp/`](finbank-mcp/server.py) e [`.mcp.json`](.mcp.json) | offre in sola lettura saldi, movimenti, simulazioni e policy citabili; i test sono in [`finbank-mcp/tests/`](finbank-mcp/tests/test_server.py) |
