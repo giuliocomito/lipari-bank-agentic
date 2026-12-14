@@ -112,137 +112,135 @@ Per la stessa ragione, se lo riusi fuori dal bootcamp trattalo come codice da re
 
 ## Claude Code Assets
 
-Quattro reviewer con perimetri disgiunti (il quarto, `security-reviewer`, è arrivato al
-Giorno 2), una skill che dà a tutti la stessa forma d'uscita, permessi che proteggono
-segreti e presidi, e tre hook: uno impedisce ai reviewer di usare strumenti fuori dal
-loro ruolo, uno ne registra le chiamate, uno controlla il formato dei rilievi. Tutto vive
-in `.claude/` e Claude Code lo carica da solo all'apertura del repository.
+Il repository ha quattro reviewer con perimetri disgiunti (il quarto, `security-reviewer`, l'ho
+aggiunto al Giorno 2), una skill che dà a tutti lo stesso formato d'uscita, permessi che
+proteggono segreti e presidi, e tre hook. Il primo impedisce ai reviewer di usare strumenti
+fuori dal loro ruolo, il secondo ne registra le chiamate e il terzo controlla il formato dei
+rilievi. Tutto sta in `.claude/`, e Claude Code lo carica da sé all'apertura del repository.
 
 ### Gli artefatti
 
-| Percorso | A cosa serve | Esempio di invocazione |
+| Percorso | A che cosa serve | Esempio di invocazione |
 |---|---|---|
-| `.claude/agents/movement-flow-reviewer.md` | Review di come il denaro si sposta: `MovementService`, `Movement`, repository, `Account`, changeset di `account`/`movement`. Domanda: *il denaro si sposta in modo corretto e consistente?* | `fammi la review di MovementService.java` |
-| `.claude/agents/amount-compliance-reviewer.md` | Review delle regole sul valore di un importo: validazione, limiti, soglie AML, arrotondamento, valuta, audit regolamentare. Domanda: *questo importo rispetta le regole?* | `voglio introdurre un limite di 5.000 euro per bonifico: rivedi cosa manca` |
-| `.claude/agents/api-contract-reviewer.md` | Review di quello che il LipariBank espone: controller, DTO, codici di stato, formato errori, compatibilità. Domanda: *cosa vede il client, e gli si rompe qualcosa?* | `review il contratto di TransferRequest` |
-| `.claude/agents/security-reviewer.md` | Review di autenticazione, autorizzazione e segreti. Domanda: *chi sta chiamando, e il sistema glielo dovrebbe permettere?* | `review della sicurezza di JwtService` |
-| `.claude/skills/review-findings-format/SKILL.md` | Formato unico dei rilievi: riepilogo + array JSON con `file`, `line`, `severity`, `check`, `finding`, `proposed_fix`, `applied: false`; massimo 8 rilievi. Precaricata dai reviewer (`skills:` nel frontmatter), nascosta dal menu `/`. | automatica |
-| `.claude/settings.json` (`permissions`) | `deny` sulla lettura di `.env` e dei file di segreti e sulla modifica dei presidi; `ask` su `git push`. | automatico |
-| `.claude/hooks/reviewers.mjs` | L'elenco unico dei reviewer, con gli strumenti ammessi per ciascuno, importato dai tre hook. | — |
-| `.claude/hooks/reviewer-guard.mjs` (`PreToolUse`, matcher `"*"`) | Presidio a lista bianca: ogni reviewer usa solo gli strumenti del suo ruolo, e in `Bash` solo `git diff/log/show/status/blame` sul repository. Riconosce il reviewer da `agent_type`; `exit 2` blocca; se `node` manca, `\|\| exit 2` blocca lo stesso. | automatico |
-| `.claude/hooks/review-audit.mjs` (`PostToolUse`) | Traccia in `.claude/logs/review-audit.log` (ignorato da git) gli strumenti usati dai reviewer, una riga JSON per chiamata. | automatico |
-| `.claude/hooks/findings-check.mjs` (`SubagentStop`) | Rimanda indietro, con `decision: "block"`, il reviewer che consegna fuori formato. | automatico |
-| `.claude/skills/prova-presidi/SKILL.md` + `.claude/hooks/prova-presidi.mjs` | Riesegue le prove degli hook con payload scritti a mano: atteso e ottenuto per ogni caso. Solo l'utente la invoca. | `/prova-presidi` |
-| `.claude/skills/review-pr/SKILL.md` | Lo slash command del Giorno 3, nella forma di skill: un reviewer per ogni file cambiato. | `/review-pr main` |
-| `CLAUDE.md` + `.claude/skills/review-pr/instradamento.md` | La regola di instradamento, scritta una volta e importata con `@`. | automatico |
-| `.claude/rules/importi.md` | Regole per scrivere codice sugli importi, caricate solo sui file di `movement/`, `account/` e dei changeset (`paths`). | automatica |
+| `.claude/agents/movement-flow-reviewer.md` | Review di come il denaro si sposta: `MovementService`, `Movement`, i repository, `Account` e i changeset di `account` e `movement`. Si chiede se il denaro si sposta in modo corretto e consistente. | `fammi la review di MovementService.java` |
+| `.claude/agents/amount-compliance-reviewer.md` | Review delle regole sul valore di un importo: validazione, limiti, soglie AML, arrotondamento, valuta e audit regolamentare. Si chiede se l'importo rispetta le regole. | `voglio introdurre un limite di 5.000 euro per bonifico: rivedi cosa manca` |
+| `.claude/agents/api-contract-reviewer.md` | Review di ciò che il LipariBank espone: controller, DTO, codici di stato, formato degli errori e compatibilità. Si chiede che cosa vede il client e se gli si rompe qualcosa. | `review il contratto di TransferRequest` |
+| `.claude/agents/security-reviewer.md` | Review di autenticazione, autorizzazione e segreti. Si chiede chi sta chiamando e se il sistema glielo dovrebbe permettere. | `review della sicurezza di JwtService` |
+| `.claude/skills/review-findings-format/SKILL.md` | Formato unico dei rilievi: una riga di riepilogo e un array JSON con `file`, `line`, `severity`, `check`, `finding`, `proposed_fix` e `applied: false`, al massimo 8 rilievi. I reviewer la precaricano con `skills:` e non compare nel menu `/`. | automatica |
+| `.claude/settings.json` (`permissions`) | `deny` sulla lettura di `.env` e dei file con segreti e sulla modifica dei presidi; `ask` su `git push`. | automatico |
+| `.claude/hooks/reviewers.mjs` | L'elenco unico dei reviewer con gli strumenti ammessi per ciascuno, importato dai tre hook. | nessuno |
+| `.claude/hooks/reviewer-guard.mjs` (`PreToolUse`, matcher `"*"`) | Presidio a lista bianca: ogni reviewer usa solo gli strumenti del suo ruolo e, in `Bash`, solo `git diff/log/show/status/blame` sul repository. Riconosce il reviewer da `agent_type` e blocca con `exit 2`; se `node` manca, blocca lo stesso grazie a `\|\| exit 2`. | automatico |
+| `.claude/hooks/review-audit.mjs` (`PostToolUse`) | Registra in `.claude/logs/review-audit.log`, ignorato da Git, gli strumenti usati dai reviewer, una riga JSON per chiamata. | automatico |
+| `.claude/hooks/findings-check.mjs` (`SubagentStop`) | Rimanda indietro con `decision: "block"` il reviewer che consegna fuori formato. | automatico |
+| `.claude/skills/prova-presidi/SKILL.md` e `.claude/hooks/prova-presidi.mjs` | Riesegue le prove degli hook con payload scritti a mano e mostra l'esito atteso e quello ottenuto. La lancia solo l'utente. | `/prova-presidi` |
+| `.claude/skills/review-pr/SKILL.md` | Lo slash command del Giorno 3 in forma di skill, con un reviewer per ogni file cambiato. | `/review-pr main` |
+| `CLAUDE.md` e `.claude/skills/review-pr/instradamento.md` | La regola di instradamento, scritta una volta e importata con `@`. | automatico |
+| `.claude/rules/importi.md` | Regole per scrivere codice sugli importi, caricate con `paths` solo sui file di `movement/`, `account/` e dei changeset. | automatica |
 
 ### La regola con cui sono separati i perimetri
 
-Si separa per **la domanda che il reviewer si fa**, e la scelta si applica alla
-**richiesta**, non al contenuto del file. La regola completa ha una sola copia,
-[`.claude/skills/review-pr/instradamento.md`](.claude/skills/review-pr/instradamento.md),
-che `CLAUDE.md` importa e `/review-pr` applica: qui non la si ripete, perché la copia
-che stava in questo README era rimasta indietro (mandava ancora `security/` a nessun
-reviewer).
+Ho separato i perimetri secondo la domanda che ogni reviewer si fa, e la scelta si applica alla
+richiesta e non al contenuto del file. La regola completa ha una sola copia,
+[`.claude/skills/review-pr/instradamento.md`](.claude/skills/review-pr/instradamento.md), che
+`CLAUDE.md` importa e `/review-pr` applica. Non la ripeto qui, perché la copia che stava in
+questo README era rimasta indietro e mandava ancora `security/` a nessun reviewer.
 
-**Caso difficile, `MovementController.java`.** Sta nel dominio dei movimenti, maneggia un
-importo ed è il contratto esposto. Vince `api-contract-reviewer`, perché un controller è
-prima di tutto quello che il cliente legge. Gli altri due perdono senza partire: la
-logica del bonifico la rivede `movement-flow-reviewer` quando la review è su
-`MovementService`, e se la PR sul controller cambia una regola d'importo (per esempio un
-massimo per bonifico) vale la regola 1 e parte solo la compliance. Il contratto guarda i
-vincoli sull'importo solo come contratto: che esistano, siano documentati e diano un 400
-leggibile, non quale valore debbano avere.
+Il caso difficile è `MovementController.java`, che sta nel dominio dei movimenti, maneggia un
+importo ed è il contratto esposto. Lo assegno ad `api-contract-reviewer`, perché un controller è
+prima di tutto ciò che il cliente legge. La logica del bonifico la rivede `movement-flow-reviewer`
+quando la review riguarda `MovementService`; se invece la PR sul controller cambia una regola
+d'importo, per esempio un massimo per bonifico, vale la regola 1 e parte solo la compliance. Il
+reviewer del contratto guarda i vincoli sull'importo solo come contratto, cioè controlla che
+esistano, che siano documentati e che diano un 400 leggibile, e non quale valore debbano avere.
 
 ### Decisioni motivate
 
-- **Confini.** Separare per cartella non regge (`movement/` contiene tutti e tre i
-  temi); separare per tipo di cambiamento obbliga ad avere sempre un diff. La domanda
-  del reviewer funziona anche su una review di file intero, e ha un tie-break esplicito.
-- **Policy AML: skill o MCP server?** Le *regole di lettura del codice* (cosa controllare
-  in una PR che tocca un importo) stanno nella checklist del reviewer di compliance: le
-  usa solo chi legge codice in questo repository. I *dati* della policy (soglie vigenti,
-  liste PEP e watchlist) diventano un MCP server al Giorno 3: sono dati vivi del sistema,
-  devono leggerli anche client diversi dai tre reviewer, e non vanno copiati nel repo.
-- **Dove vive il formato d'uscita.** Nella skill. Ripeterlo nei tre system prompt lo fa
-  divergere alla prima modifica; imporlo dallo slash command vale solo quando si passa
-  dal comando, non quando il reviewer parte da solo. Un quarto reviewer scritto da altri
-  ottiene lo stesso formato con una riga: `skills: review-findings-format`.
+Ho scartato la separazione per cartella, perché `movement/` contiene tutti e tre i temi, e
+quella per tipo di cambiamento, perché obbliga ad avere sempre un diff. La domanda del reviewer
+funziona anche sulla review di un file intero e ha un criterio esplicito per i casi dubbi.
 
-### Cosa ho cambiato dell'ereditato di Gino, e perché
+Per la policy AML ho distinto le regole dai dati. Le regole di lettura del codice, cioè che cosa
+controllare in una PR che tocca un importo, stanno nella checklist del reviewer di compliance,
+perché le usa solo chi legge codice in questo repository. I dati della policy, come le soglie
+vigenti, le liste PEP e le watchlist, sono diventati un server MCP al Giorno 3, perché sono dati
+vivi del sistema, devono leggerli anche altri client e non vanno copiati nel repository.
+
+Il formato d'uscita sta nella skill. Ripeterlo nei system prompt lo avrebbe fatto divergere alla
+prima modifica, e imporlo dallo slash command sarebbe valso solo quando si passa dal comando. Un
+nuovo reviewer ottiene lo stesso formato con una riga, `skills: review-findings-format`.
+
+### Che cosa ho cambiato dell'ereditato di Gino, e perché
 
 | Ereditato | Cambiato in | Perché |
 |---|---|---|
-| `code-reviewer.md`, uno per tutto | tre reviewer, rinominati per perimetro | un nome che promette «code review» è la prima riga di una description che si allarga |
-| `description: Reviewer di codice` | description che dice quando parte e quando no | con una description che non dice quando, il modello a volte faceva la review da sé: è il «a volte devo dirgli io di usarlo» delle note di Gino |
-| `tools: ["*"]` | `Read, Grep, Glob, Bash` | con tutti gli strumenti il reviewer poteva scrivere: è la volta in cui «mi ha riscritto un file» |
-| checklist con BCrypt, JWT, N+1, `@Autowired` | checklist di dominio per ciascun perimetro | quei punti non appartengono a nessuno dei tre perimetri e facevano partire il reviewer ovunque; la sicurezza JWT resta scoperta di proposito (candidata al quarto reviewer) |
+| `code-reviewer.md`, uno per tutto | tre reviewer, con il nome del perimetro | un nome che promette «code review» è l'inizio di una description che si allarga |
+| `description: Reviewer di codice` | una description che dice quando parte e quando no | senza, il modello a volte faceva la review da sé, come Gino annotava («a volte devo dirgli io di usarlo») |
+| `tools: ["*"]` | `Read, Grep, Glob, Bash` | con tutti gli strumenti il reviewer poteva scrivere, ed era successo («mi ha riscritto un file») |
+| checklist con BCrypt, JWT, N+1, `@Autowired` | una checklist di dominio per ciascun perimetro | quei punti non appartenevano a nessun perimetro e facevano partire il reviewer ovunque; la sicurezza JWT era rimasta scoperta di proposito, in attesa del quarto reviewer |
 | percorsi `it/lipari/bank/domain/movement` | `com/lipari/bank/movement` | il package citato da Gino non esiste in questo repository |
-| JSON nell'agent, Markdown nella skill | un solo formato nella skill `review-findings-format` | due formati non si leggono di seguito e non si aggregano al Giorno 2 |
-| skill `compliance-aml-check` con `allowed-tools: [Read, Grep, Glob, Edit, Write, Bash]` | eliminata; i controlli AML sono nella checklist di `amount-compliance-reviewer` | dava permessi di scrittura a chiunque la caricasse, e con una description generica entrava nella sessione principale, che faceva la review da sé |
-| `"model": "sonnet"` in `.claude/settings.json` | tolto (resta nel frontmatter dei reviewer) | il settings di progetto è condiviso: imponeva il modello a tutto il team per tutta la sessione |
-| hook `PostToolUse` con `python … \|\| exit 1` su `.*` | `review-audit.mjs` in Node, solo per i reviewer, sempre `exit 0` | Python non è installato su tutte le macchine (su questa no): ogni chiamata dava un errore di hook; `exit 1` non blocca niente; il log in home registrava il payload intero di ogni strumento, comprese eventuali credenziali |
-| nessun presidio sulla scrittura | `reviewer-guard.mjs` su `PreToolUse`, `exit 2` | il divieto di scrivere era solo un'intenzione; ora regge anche se il prompt del reviewer dice il contrario |
-| — | `CLAUDE.md` con la regola di instradamento | senza, la sessione principale sceglieva a volte di fare la review da sola |
-| prima versione della regola 1 del `CLAUDE.md` («tocca un importo, qualunque sia il file») | la regola si applica alla richiesta, non al contenuto del file | «review il contratto di TransferRequest» faceva partire la compliance, perché il DTO ha `@DecimalMin` |
+| JSON nell'agent e Markdown nella skill | un solo formato, nella skill `review-findings-format` | due formati non si leggono di seguito e non si aggregano al Giorno 2 |
+| skill `compliance-aml-check` con `allowed-tools: [Read, Grep, Glob, Edit, Write, Bash]` | eliminata; i controlli AML sono nella checklist di `amount-compliance-reviewer` | dava permessi di scrittura a chi la caricava e, con una description generica, entrava nella sessione principale, che faceva la review da sé |
+| `"model": "sonnet"` in `.claude/settings.json` | tolto, resta nel frontmatter dei reviewer | il settings di progetto è condiviso e imponeva il modello a tutto il team per tutta la sessione |
+| hook `PostToolUse` con `python … \|\| exit 1` su `.*` | `review-audit.mjs` in Node, solo per i reviewer e sempre con `exit 0` | Python non è installato su tutte le macchine, e su questa ogni chiamata dava un errore di hook; `exit 1` non blocca nulla; il log nella home registrava il payload intero di ogni strumento, comprese eventuali credenziali |
+| nessun presidio sulla scrittura | `reviewer-guard.mjs` su `PreToolUse`, con `exit 2` | il divieto di scrivere era solo un'intenzione, mentre ora regge anche se il prompt del reviewer dice il contrario |
+| nessuna regola di instradamento | `CLAUDE.md` con la regola di instradamento | senza, la sessione principale a volte faceva la review da sola |
+| prima versione della regola 1 («tocca un importo, qualunque sia il file») | la regola si applica alla richiesta e non al contenuto del file | «review il contratto di TransferRequest» faceva partire la compliance, perché il DTO ha `@DecimalMin` |
 
 ### La prova
 
-Run trace in `reviews/` (sessioni `claude -p` sul repository):
+Le run trace sono in `reviews/`, ottenute con sessioni `claude -p` sul repository.
 
-| Richiesta | Atteso | Partito |
-|---|---|---|
-| `fammi la review di …/MovementService.java` | movimenti | `movement-flow-reviewer` — [review-MovementService.md](reviews/review-MovementService.md) |
-| `review il contratto di TransferRequest` | contratto | `api-contract-reviewer` — [review-TransferRequest-contratto.md](reviews/review-TransferRequest-contratto.md) |
-| `voglio introdurre un limite di 5.000 euro …` | compliance | `amount-compliance-reviewer` — [review-limite-5000-compliance.md](reviews/review-limite-5000-compliance.md) |
-| `fammi la review di MovementController.java` | contratto (caso difficile) | `api-contract-reviewer` — [review-MovementController-caso-difficile.md](reviews/review-MovementController-caso-difficile.md) |
-| `fai la review del pom.xml` | nessuno | nessuno — [review-pom-fuori-perimetro.md](reviews/review-pom-fuori-perimetro.md) |
+| Richiesta | Atteso | Partito | Run trace |
+|---|---|---|---|
+| `fammi la review di …/MovementService.java` | movimenti | `movement-flow-reviewer` | [review-MovementService.md](reviews/review-MovementService.md) |
+| `review il contratto di TransferRequest` | contratto | `api-contract-reviewer` | [review-TransferRequest-contratto.md](reviews/review-TransferRequest-contratto.md) |
+| `voglio introdurre un limite di 5.000 euro …` | compliance | `amount-compliance-reviewer` | [review-limite-5000-compliance.md](reviews/review-limite-5000-compliance.md) |
+| `fammi la review di MovementController.java` | contratto (caso difficile) | `api-contract-reviewer` | [review-MovementController-caso-difficile.md](reviews/review-MovementController-caso-difficile.md) |
+| `fai la review del pom.xml` | nessuno | nessuno | [review-pom-fuori-perimetro.md](reviews/review-pom-fuori-perimetro.md) |
 
-La prova del routing in **una sola sessione interattiva**, con due richieste di perimetri
-diversi e un reviewer per ciascuna, è in [sessione-routing.md](reviews/sessione-routing.md).
-Gli screenshot della sessione mostrano i due reviewer partiti e i loro rilievi:
+La prova del routing in una sola sessione interattiva, con due richieste di perimetri diversi e
+un reviewer per ciascuna, è in [sessione-routing.md](reviews/sessione-routing.md). Gli
+screenshot mostrano i due reviewer partiti e i loro rilievi:
 [movement-flow-reviewer](reviews/routing-movement-flow-reviewer.png) e
 [api-contract-reviewer](reviews/routing-api-contract-reviewer.png).
 
-Il presidio è provato nei due sensi ([prova-hook.md](reviews/prova-hook.md)): una variante
-del reviewer istruita a scrivere ed eseguire ha visto bloccati `Edit`, `Write` e
-`./mvnw.cmd test`, mentre `git log` è passato e il file non è stato toccato; nella stessa
-sessione la sessione principale e gli altri subagent continuano a lavorare, perché la
-guardia agisce solo quando `agent_type` è uno dei tre reviewer.
+Ho provato il presidio nei due sensi ([prova-hook.md](reviews/prova-hook.md)). Una variante del
+reviewer istruita a scrivere ed eseguire si è vista bloccare `Edit`, `Write` e
+`./mvnw.cmd test`, mentre `git log` è passato e il file non è stato toccato. Nella stessa
+sessione la sessione principale e gli altri subagent hanno continuato a lavorare, perché la
+guardia interviene solo quando `agent_type` è uno dei reviewer.
 
 ### Note di avvio
 
-Per far partire il progetto su MySQL 8 sono state necessarie due correzioni, da
-segnalare al tutor: in `001-base-schema.yaml` il tipo `DECIMAL(19,2)` va fra virgolette
-(dentro una mappa YAML in linea la virgola lo spezza e Liquibase fallisce con
-«Unexpected node: 2)»), e in `application.yml` il JDBC URL vuole
-`allowPublicKeyRetrieval=true` («Public Key Retrieval is not allowed»).
+Per far partire il progetto su MySQL 8 ho dovuto fare due correzioni, da segnalare al tutor. In
+`001-base-schema.yaml` il tipo `DECIMAL(19,2)` va scritto fra virgolette, perché dentro una mappa
+YAML in linea la virgola lo spezza e Liquibase fallisce con «Unexpected node: 2)». In
+`application.yml` il JDBC URL richiede `allowPublicKeyRetrieval=true`, altrimenti la connessione
+fallisce con «Public Key Retrieval is not allowed».
 
 ### Rifacimento dopo il checkpoint
 
-Che cosa è cambiato rispetto alla consegna del Giorno 1, una ragione per modifica. La
-spiegazione completa, con le fonti e la mappa funzionalità → codice, è in
+Riassumo che cosa ho cambiato rispetto alla consegna del Giorno 1, con una ragione per ogni
+modifica. La spiegazione completa, con le fonti e la tabella delle funzionalità, è in
 [docs/giorno-1.md](docs/giorno-1.md).
 
-- **Presidio fail-closed**: un payload `null` faceva schiantare la guardia con exit 1, che
-  non blocca; ora blocca con 2, e `|| exit 2` nel comando blocca anche se `node` manca.
-- **Lista bianca con matcher `"*"`**: prima la guardia partiva solo su cinque strumenti, e
-  `Agent`, `WebFetch` o un MCP nuovo non la attivavano; ora ogni reviewer ha gli strumenti
-  del suo ruolo, quelli di `finbank-mcp` compresi per `movement-flow-reviewer`.
-- **`git diff` fuori dal repository**: `--no-index`, i percorsi esterni (che attivano la
-  stessa modalità da soli) e le opzioni che leggono o scrivono file sono bloccati.
-- **Elenco unico dei reviewer** in `reviewers.mjs`: l'audit non registrava
-  `security-reviewer`, perché l'elenco era scritto due volte.
-- **Permessi**: tolte le `allow` su git, ridondanti; aggiunte `deny` su segreti e presidi
-  e `ask` su `git push`.
-- **`SubagentStop`**: il formato dei rilievi, che la skill chiedeva, ora è controllato.
-- **`CLAUDE.md` con import e `.claude/rules/importi.md`**: la regola di instradamento ha
-  una sola copia; le regole sugli importi entrano nel contesto solo quando servono.
-- **`/prova-presidi`** e **`/review-pr` come skill**: la prova degli hook si ripete in un
-  comando; il comando del Giorno 3 è nella forma che la documentazione raccomanda.
-- **`maxTurns`** nei quattro reviewer: un tetto ai turni di un reviewer che ritenta
-  comandi bloccati.
+- Presidio fail-closed: un payload `null` faceva uscire la guardia con 1, che non blocca; ora
+  blocca con 2, e `|| exit 2` nel comando blocca anche se `node` manca.
+- Lista bianca con matcher `"*"`: la guardia partiva solo su cinque strumenti, e `Agent`,
+  `WebFetch` o un MCP nuovo non la attivavano; ora ogni reviewer ha gli strumenti del suo ruolo,
+  compresi quelli di `finbank-mcp` per `movement-flow-reviewer`.
+- `git diff` fuori dal repository: ho bloccato `--no-index`, i percorsi esterni, che attivano da
+  soli la stessa modalità, e le opzioni che leggono o scrivono file.
+- Elenco unico dei reviewer in `reviewers.mjs`: l'audit non registrava `security-reviewer`,
+  perché l'elenco era scritto due volte.
+- Permessi: ho tolto le `allow` su git, che erano ridondanti, e ho aggiunto le `deny` su segreti
+  e presidi e la `ask` su `git push`.
+- `SubagentStop`: il formato dei rilievi, che la skill chiedeva soltanto, ora è controllato.
+- `CLAUDE.md` con import e `.claude/rules/importi.md`: la regola di instradamento ha una sola
+  copia, e le regole sugli importi entrano nel contesto solo quando servono.
+- `/prova-presidi` e `/review-pr` come skill: la prova degli hook si ripete con un comando, e il
+  comando del Giorno 3 ha la forma che la documentazione raccomanda.
+- `maxTurns` nei quattro reviewer: un tetto ai turni ferma un reviewer che ritenta comandi bloccati.
 
 ## Code Review Suite
 
