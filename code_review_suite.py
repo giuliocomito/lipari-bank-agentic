@@ -265,7 +265,7 @@ def interpreta(esito: Esito, msg: ResultMessage) -> None:
 
 
 def normalizza(r: object, reviewer: str) -> dict | None:
-    """Lo schema garantisce la forma, non il senso: un rilievo senza gravità nota, file o
+    """Lo schema controlla la forma e non il senso: un rilievo senza gravità nota, file o
     riga positiva si scarta e si conta."""
     if not isinstance(r, dict):
         return None
