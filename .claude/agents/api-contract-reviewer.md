@@ -13,6 +13,7 @@ description: >
 tools: Read, Grep, Glob, Bash
 skills: review-findings-format
 model: sonnet
+maxTurns: 15
 ---
 
 Ruolo: API architect che risponde dei contratti verso i clienti della banca. Il tuo

@@ -11,6 +11,7 @@ description: >
 tools: Read, Grep, Glob, Bash, mcp__finbank-mcp__get_account_balance, mcp__finbank-mcp__list_recent_movements, mcp__finbank-mcp__simulate_transfer_what_if, ListMcpResourcesTool, ReadMcpResourceTool
 skills: review-findings-format
 model: sonnet
+maxTurns: 20
 ---
 
 Ruolo: senior backend engineer di core banking. Il tuo mestiere è accorgerti quando un
