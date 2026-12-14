@@ -1,10 +1,10 @@
-// Elenco unico dei reviewer, condiviso da reviewer-guard.mjs, review-audit.mjs e findings-check.mjs.
-// Per ogni reviewer, la lista bianca degli strumenti del suo ruolo: gli stessi del campo `tools`
-// del suo file in .claude/agents/ (prova-presidi.mjs controlla che restino allineati).
+// Elenco unico dei reviewer, che importano reviewer-guard.mjs, review-audit.mjs e findings-check.mjs.
+// Gli strumenti di ogni reviewer coincidono con il campo `tools` del suo file in .claude/agents/,
+// e prova-presidi.mjs controlla che restino allineati.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const LETTURA = ["Read", "Grep", "Glob", "Bash"]; // Bash solo per git in lettura: lo restringe la guardia
+const LETTURA = ["Read", "Grep", "Glob", "Bash"]; // la guardia restringe Bash a git in lettura
 const FINBANK = [
   "mcp__finbank-mcp__get_account_balance",
   "mcp__finbank-mcp__list_recent_movements",
@@ -13,6 +13,7 @@ const FINBANK = [
   "ReadMcpResourceTool",
 ];
 
+// @corso lista-bianca-reviewer: per ogni reviewer, gli strumenti ammessi dal suo ruolo
 export const REVIEWERS = new Map([
   ["movement-flow-reviewer", new Set([...LETTURA, ...FINBANK])],
   ["amount-compliance-reviewer", new Set(LETTURA)],
@@ -20,11 +21,14 @@ export const REVIEWERS = new Map([
   ["security-reviewer", new Set(LETTURA)],
 ]);
 
-// Una riga JSON nel registro di audit. Non solleva mai: il log non decide l'esito di un presidio.
+// Aggiunge una riga JSON al registro di audit senza mai sollevare eccezioni.
+// Il registro non deve decidere l'esito di un presidio, quindi un errore di scrittura si ignora.
 export function traccia(ev, campi) {
   try {
+    // @corso claude-project-dir: il registro sta nella cartella del progetto
     const dir = join(process.env.CLAUDE_PROJECT_DIR || ev?.cwd || ".", ".claude", "logs");
     mkdirSync(dir, { recursive: true });
+    // @corso audit-reviewer: una riga JSON per chiamata, con ora, reviewer e strumento
     appendFileSync(join(dir, "review-audit.log"), JSON.stringify({
       ts: new Date().toISOString(),
       agent: ev?.agent_type ?? null,
@@ -32,13 +36,14 @@ export function traccia(ev, campi) {
       ...campi,
     }) + "\n");
   } catch {
-    // vedi sopra
+    // un registro che non si scrive non ferma la sessione
   }
 }
 
-// Legge il payload dell'hook da stdin. Restituisce null se manca o non è un oggetto JSON.
+// Legge il payload dell'hook da stdin e restituisce null se manca o non è un oggetto JSON.
 export async function leggiPayload() {
   let input = "";
+  // @corso hook-stdin: Claude Code passa il payload JSON sullo standard input
   for await (const chunk of process.stdin) input += chunk;
   try {
     const ev = JSON.parse(input);
