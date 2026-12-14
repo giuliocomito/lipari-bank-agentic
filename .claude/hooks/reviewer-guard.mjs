@@ -1,56 +1,38 @@
-// PreToolUse: i reviewer non scrivono sul codice e non eseguono comandi oltre a git in lettura.
-// Il payload dell'evento arriva come JSON su stdin. Exit 2 blocca, qualunque altro codice no.
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+// PreToolUse con matcher "*": ogni reviewer usa solo gli strumenti del suo ruolo (lista bianca),
+// e in Bash solo git in lettura dentro il repository. Exit 2 blocca e lo stderr arriva al modello.
+// La sessione principale e gli altri subagent non hanno un agent_type di reviewer: escono con 0.
+import { REVIEWERS, traccia, leggiPayload } from "./reviewers.mjs";
 
-const REVIEWERS = new Set([
-  "movement-flow-reviewer",
-  "amount-compliance-reviewer",
-  "api-contract-reviewer",
-  "security-reviewer",
-]);
 const GIT_IN_LETTURA = /^git\s+(diff|log|show|status|blame)(\s|$)/;
-const PERICOLOSI = /[;&|<>`$()\n]|--output|--ext-diff|--textconv/;
+// Operatori della shell: un secondo comando, una redirezione su file, una sostituzione.
+const OPERATORI = /[;&|<>`$()\n]/;
+// Opzioni di git che scrivono su file, eseguono programmi o leggono file fuori dal repository.
+const OPZIONI = /--output|--ext-diff|--textconv|--no-index|--contents|--ignore-revs-file|--orderfile|\s-O|^git\s+blame\b.*\s-S/;
+// Percorsi assoluti o che risalgono: git diff con un percorso esterno passa da solo in modalità --no-index.
+const FUORI = /[A-Za-z]:[\\/]|(^|[\s=])[\\/~]|\.\.[\\/]/;
 
 function blocca(motivo, ev) {
-  traccia({ esito: "BLOCKED", motivo, ev });
+  traccia(ev, { esito: "BLOCKED", motivo });
   console.error(`Bloccato dal presidio dei reviewer: ${motivo}`);
-  process.exit(2);
+  process.exit(2); // PreToolUse: exit 2 blocca lo strumento
 }
 
-function traccia({ esito, motivo, ev }) {
-  try {
-    const dir = join(process.env.CLAUDE_PROJECT_DIR || ev?.cwd || ".", ".claude", "logs");
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(join(dir, "review-audit.log"), JSON.stringify({
-      ts: new Date().toISOString(),
-      esito,
-      agent: ev?.agent_type ?? null,
-      tool: ev?.tool_name ?? null,
-      motivo,
-    }) + "\n");
-  } catch {
-    // il log non deve mai decidere l'esito del presidio
-  }
+const ev = await leggiPayload();
+// Fail-closed: senza un payload leggibile non si sa chi sta agendo, quindi si blocca.
+if (!ev) blocca("payload dell'hook illeggibile o vuoto", null);
+
+const ammessi = REVIEWERS.get(ev.agent_type);
+if (!ammessi) process.exit(0); // non è un reviewer: decidono i permessi normali
+
+if (!ammessi.has(ev.tool_name)) {
+  blocca(`${ev.agent_type} non può usare ${ev.tool_name}: fuori dagli strumenti del suo ruolo`, ev);
 }
-
-let input = "";
-for await (const chunk of process.stdin) input += chunk;
-
-let ev;
-try {
-  ev = JSON.parse(input);
-} catch {
-  // senza payload non si sa chi sta agendo: si blocca invece di lasciar passare
-  blocca("payload dell'hook illeggibile", null);
-}
-
-if (!REVIEWERS.has(ev.agent_type)) process.exit(0);
 
 if (ev.tool_name === "Bash") {
   const cmd = String(ev.tool_input?.command ?? "").trim();
-  if (GIT_IN_LETTURA.test(cmd) && !PERICOLOSI.test(cmd)) process.exit(0);
-  blocca(`${ev.agent_type} può eseguire solo git diff/log/show/status/blame, non «${cmd.slice(0, 80)}»`, ev);
+  if (!GIT_IN_LETTURA.test(cmd) || OPERATORI.test(cmd) || OPZIONI.test(cmd) || FUORI.test(cmd)) {
+    blocca(`${ev.agent_type} può eseguire solo git diff/log/show/status/blame sul repository, non «${cmd.slice(0, 80)}»`, ev);
+  }
 }
 
-blocca(`${ev.agent_type} non può usare ${ev.tool_name}: un reviewer propone, non modifica`, ev);
+process.exit(0);
