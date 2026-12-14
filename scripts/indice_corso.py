@@ -145,7 +145,7 @@ ANCORE = {
     "skill-solo-modello": [(".claude/skills/review-findings-format/SKILL.md", "user-invocable:")],
     "skill-solo-utente": [(".claude/skills/prova-presidi/SKILL.md", "disable-model-invocation:")],
     "skill-allowed-tools": [(".claude/skills/review-pr/SKILL.md", "allowed-tools:")],
-    "skill-iniezione-comando": [(".claude/skills/review-pr/SKILL.md", "!`")],
+    "skill-iniezione-comando": [(".claude/skills/prova-presidi/SKILL.md", "!`")],
     "skill-arguments": [(".claude/skills/review-pr/SKILL.md", "$ARGUMENTS")],
     "formato-rilievi": [(".claude/skills/review-findings-format/SKILL.md", "description:")],
     "mcp-json": [(".mcp.json", '"mcpServers"')],
