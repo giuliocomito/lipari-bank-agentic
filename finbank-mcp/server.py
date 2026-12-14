@@ -6,7 +6,7 @@ Avvio, dalla radice del repository (trasporto stdio: nessuna porta aperta):
 
 Il server è un client del LipariBank come un altro: fa login all'avvio della prima
 chiamata con le credenziali in FINBANK_USERNAME e FINBANK_PASSWORD, tiene il token in
-memoria e lo rinnova quando il backend risponde 401. Nessuna credenziale sta nel codice.
+memoria e lo rinnova quando il backend lo rifiuta (401 o 403). Nessuna credenziale sta nel codice.
 
 Ogni invocazione è una riga in .claude/logs/finbank-mcp.jsonl: è la prova che un agente
 ha letto un dato vero invece di dedurlo.
@@ -98,7 +98,7 @@ class Backend:
         self._token = r.json()["token"]
 
     def get(self, percorso: str, **params) -> httpx.Response:
-        for tentativo in (1, 2):
+        for _ in (1, 2):
             if self._token is None:
                 self._login()
             try:
@@ -107,11 +107,11 @@ class Backend:
             except httpx.HTTPError as exc:
                 raise ToolError(f"Il LipariBank non risponde su {BASE_URL} ({type(exc).__name__}): "
                                 "nessun dato restituito.") from exc
-            if r.status_code == 401 and tentativo == 1:
-                self._token = None  # token scaduto: un nuovo login, una volta sola
-                continue
-            return r
-        raise ToolError("Il LipariBank rifiuta le credenziali del server (401).")
+            # Spring Security senza entry point risponde 403, non 401, a un token scaduto (dura un'ora)
+            if r.status_code not in (401, 403):
+                return r
+            self._token = None  # un nuovo login, una volta sola
+        raise ToolError(f"Il LipariBank rifiuta il server anche dopo un nuovo login ({r.status_code}).")
 
     def conto(self, account_id: int) -> dict:
         r = self.get(f"/api/accounts/{account_id}")
