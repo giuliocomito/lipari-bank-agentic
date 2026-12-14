@@ -257,10 +257,12 @@ py -3 -m venv .venv
 ```
 
 Il report finisce in `reviews/suite/report-<data>-<correlation id>.md` (per chi legge) e
-`.json` (per la pipeline); ogni avvio e fine di worker è una riga in
+`.json` (per la pipeline); ogni avvio, strumento usato e fine di worker è una riga in
 `.claude/logs/suite-audit.jsonl`. Codici di uscita: `0` completo, `3` interrotto da un
-tetto, `4` il cancello `--fail-on` ha trovato rilievi di quella gravità o più gravi.
-I tetti della suite si cambiano con `--tetto-secondi` e `--tetto-costo`.
+tetto, `4` il cancello `--fail-on` ha trovato rilievi di quella gravità o più gravi, `5`
+con `--fail-on` almeno un reviewer non ha consegnato. I tetti della suite si cambiano con
+`--tetto-secondi`, `--tetto-costo` e `--tetto-token`; `--otel` fa esportare alla CLI tracce,
+metriche ed eventi OpenTelemetry verso `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ### I quattro reviewer
 
@@ -273,25 +275,32 @@ I tetti della suite si cambiano con `--tetto-secondi` e `--tetto-costo`.
 
 ### L'orchestratore, `code_review_suite.py`
 
-- **Parallelo**: un task per worker, tutti creati insieme; la durata è quella del più lento.
-- **Tenuta ai guasti**: un worker che solleva, o la cui uscita non contiene un array JSON
-  di rilievi, diventa una sezione fallita con il motivo; gli altri consegnano.
+- **Parallelo**: un task per worker, tutti creati insieme e attesi con `asyncio.gather`;
+  la durata è quella del più lento.
+- **Tenuta ai guasti**: un worker che solleva, o che chiude senza `structured_output`,
+  diventa una sezione fallita con il motivo; gli altri consegnano.
+- **Uscita strutturata**: `output_format` con lo schema JSON dei rilievi; la CLI valida e
+  il worker legge `ResultMessage.structured_output`, senza estrarre JSON dal testo.
 - **Tetti su due livelli**: per worker, `max_turns=15` e `max_budget_usd` pari a un quarto
-  del tetto della suite (1,25 USD), che l'SDK fa rispettare mentre il worker gira; sulla
-  suite, 600 s, 5 USD e 1,5 M token, controllati dallo script: il tempo di continuo, costo e
-  token a ogni worker che finisce. Il tetto per worker è la quota di quello della suite
-  perché il controllo sul totale arriva a worker finito: con 1,50 a testa quattro worker
-  potevano arrivare a 6 USD prima che lo script se ne accorgesse. Al superamento i worker
-  ancora in corso vengono cancellati e il run esce con `3`: non avvisa e prosegue.
-- **Il conto non si stima**: token, turni e costo arrivano dal `ResultMessage` di ogni worker.
+  del 90 per cento del tetto della suite (1,125 USD), che l'SDK fa rispettare mentre il
+  worker gira; il 10 per cento resta di margine perché l'SDK può superare il tetto del
+  costo di una risposta. Sulla suite, 600 s, 5 USD e 3 M token, controllati dallo script:
+  il tempo di continuo con `asyncio.timeout`, costo e token a ogni worker che finisce. Al
+  superamento i worker ancora in corso vengono cancellati e il run esce con `3`; un tetto
+  superato quando tutti hanno già finito si dichiara nel report e non ferma nessuno.
+- **Il conto è una stima del client**: `total_cost_usd` è calcolato dall'SDK con il suo
+  listino, non è la fattura. I token vengono da `model_usage`, che a differenza di `usage`
+  comprende i subagent, cioè il lavoro vero dei reviewer.
 - **Niente scrittura**: `Edit`, `Write`, `MultiEdit`, `NotebookEdit` fra i vietati, in Bash
-  solo `git diff/log/show/status/blame`; `setting_sources=["project"]` carica anche
-  l'hook `reviewer-guard`, che nei run qui sotto ha registrato gli strumenti usati da
-  ciascun reviewer.
-- **Test senza modello**: `suite_tests/` sostituisce `query()` con messaggi registrati e
-  prova lettura del JSON, doppioni, gravità discordanti, parallelismo, tetti di tempo e
-  costo, tetti dei worker che sommati non superano quello della suite, worker che cade
-  (`.venv/Scripts/python -m unittest discover -s suite_tests`).
+  solo `git diff/log/show/status/blame`, `permission_mode="dontAsk"` e un hook
+  `PreToolUse` in Python passato con `hooks`; `setting_sources=["project"]` carica anche
+  l'hook di progetto `reviewer-guard`. I rifiuti (`permission_denials`) finiscono nel report.
+- **Osservabilità**: il correlation ID arriva alla CLI e ai suoi hook come
+  `SUITE_CORRELATION_ID`; il log registra il `session_id` di ogni worker e ogni strumento.
+- **Test senza modello**: `suite_tests/` sostituisce `query()` con messaggi costruiti a
+  mano e prova uscita strutturata, doppioni, gravità discordanti, parallelismo, tetti,
+  guardrail, osservabilità e una corsa completa da riga di comando
+  (`.venv/Scripts/python -m unittest discover -s suite_tests -v`).
 
 ### La regola di riconciliazione
 
@@ -318,8 +327,9 @@ nessuno dei quattro trova.
 ### Dove si può rompere
 
 - **reviewer mancante** (file in `.claude/agents/` rinominato): il subagent non esiste, il
-  worker non consegna l'array e finisce fra le sezioni fallite;
-- **uscita non interpretabile**: stessa sorte, con l'inizio della risposta nel report;
+  worker non consegna l'uscita strutturata e finisce fra le sezioni fallite;
+- **uscita non conforme allo schema**: la CLI chiede al modello di correggerla; se non ci
+  riesce chiude con `error_max_structured_output_retries` e il worker è fallito;
 - **tetto superato**: run interrotto, exit `3`, i worker fermati nel report col motivo;
 - **cartella sbagliata**: lo script lavora sempre dalla radice del repository
   (`cwd` = cartella dello script), quindi la `.claude/` si trova anche lanciandolo da altrove.
@@ -337,8 +347,9 @@ Run `75658988` del 26 ottobre 2026 su `src/main/java/com/lipari/bank/`
 | security | 15:42:08.126 | 15:43:02.775 | 8 | 53.045 | $0,187 |
 
 I quattro partono entro 33 ms l'uno dall'altro: **durata 68,0 s**, quella del più lento,
-contro circa 209 s se fossero in sequenza (somma delle quattro durate). **Token 211.948**,
-**costo $0,74**. **Rilievi 27 consegnati, 26 unici** (un doppione, `AuthController:25`, da
+contro circa 209 s se fossero in sequenza (somma delle quattro durate). **Token 211.948**
+del solo ciclo principale (allora si leggeva `usage`, che esclude i subagent),
+**costo stimato dal client $0,74**. **Rilievi 27 consegnati, 26 unici** (un doppione, `AuthController:25`, da
 contratto e sicurezza), 0 discordanti; per gravità 7 CRITICAL, 12 HIGH, 7 MEDIUM. Con
 `--fail-on CRITICAL` il cancello ha chiuso con `4`. Questo run è precedente alla correzione
 del tetto per worker (allora 1,50 USD): nessun worker si è avvicinato al tetto, il più caro
@@ -366,12 +377,30 @@ JwtService.java`, senza nominarlo, è andata a `security-reviewer`
 | `for` + `await`: un reviewer dopo l'altro | un task per worker, attesi insieme | quattro minuti dove ne basta uno; «ogni reviewer parte quando il precedente ha finito» |
 | `REVIEWERS = ["code-reviewer"]` | i quattro reviewer per perimetro | il reviewer unico non esiste più dal Giorno 1 |
 | `Edit` fra gli strumenti | `Edit`/`Write` vietati, Bash solo git in lettura | una review non modifica ciò che recensisce |
-| nessun `max_turns` | `max_turns=15` e `max_budget_usd` (un quarto del tetto della suite) per worker | è il reviewer «fermato a metà»: senza tetto la durata dipende dal caso |
+| nessun `max_turns` | `max_turns=15` e `max_budget_usd` (un quarto del 90 per cento del tetto della suite) per worker | è il reviewer «fermato a metà»: senza tetto la durata dipende dal caso |
 | nessun costo nel report | token, turni e costo dal `ResultMessage`, totali e per worker | «a fine mese non ho idea di cosa aspettarmi» |
-| testo libero dei reviewer messo in fila | array JSON letto e validato, doppioni uniti, gravità discordanti dichiarate | il report si leggeva ma non si consumava, e lo stesso difetto compariva due volte |
+| testo libero dei reviewer messo in fila | rilievi validati da uno schema JSON (`output_format`), doppioni uniti, gravità discordanti dichiarate | il report si leggeva ma non si consumava, e lo stesso difetto compariva due volte |
 | nessun tetto sulla suite | tempo, costo e token che interrompono il run | un tetto che avvisa e prosegue non ferma la fattura |
 | `CORRELATION_ID = "review-local"` fisso | un UUID per run, nel log e nel nome del report | con decine di run al giorno è l'unico modo di ricostruirne uno |
 | `cwd="."` | la cartella dello script | lanciato da un'altra cartella non trovava la `.claude/` |
+
+### Rifacimento dopo il checkpoint
+
+Le ragioni e le prove di ogni modifica sono in [docs/giorno-2.md](docs/giorno-2.md).
+
+- `asyncio.gather` con `asyncio.timeout` al posto del ciclo con `asyncio.wait`: è la forma
+  che chiede la pagina, e regge il tetto di tempo e la cancellazione con meno codice.
+- Un worker che cadeva fuori dal `try` risultava pulito e il cancello lo lasciava passare;
+  ora è una sezione fallita, e con `--fail-on` la corsa esce con `5`.
+- Le quote dei worker sommavano esattamente al tetto della suite; ora ne lasciano il 10 per
+  cento di margine, e un tetto superato a corsa finita non dichiara più fermati i reviewer.
+- `output_format` e `structured_output` al posto del parser del testo, che un `[]` scritto
+  prima dei rilievi poteva azzerare.
+- Token da `model_usage`, quindi con i subagent, e `--tetto-token` da riga di comando.
+- `permission_mode="dontAsk"`, hook `PreToolUse` in Python e `permission_denials` nel
+  report; i commenti su `setting_sources` e sui permessi seguono la documentazione attuale.
+- Correlation ID passato alla CLI, `session_id` e strumenti nel log, `--otel`.
+- Righe non intere o non positive scartate da `normalizza`.
 
 ### Cosa ha cambiato il quarto reviewer nell'impianto del Giorno 1
 
