@@ -112,9 +112,11 @@ Per la stessa ragione, se lo riusi fuori dal bootcamp trattalo come codice da re
 
 ## Claude Code Assets
 
-Tre reviewer con perimetri disgiunti, una skill che dà a tutti la stessa forma d'uscita,
-un hook che impedisce loro di scrivere. Tutto vive in `.claude/` e Claude Code lo carica
-da solo all'apertura del repository.
+Quattro reviewer con perimetri disgiunti (il quarto, `security-reviewer`, è arrivato al
+Giorno 2), una skill che dà a tutti la stessa forma d'uscita, permessi che proteggono
+segreti e presidi, e tre hook: uno impedisce ai reviewer di usare strumenti fuori dal
+loro ruolo, uno ne registra le chiamate, uno controlla il formato dei rilievi. Tutto vive
+in `.claude/` e Claude Code lo carica da solo all'apertura del repository.
 
 ### Gli artefatti
 
@@ -123,23 +125,26 @@ da solo all'apertura del repository.
 | `.claude/agents/movement-flow-reviewer.md` | Review di come il denaro si sposta: `MovementService`, `Movement`, repository, `Account`, changeset di `account`/`movement`. Domanda: *il denaro si sposta in modo corretto e consistente?* | `fammi la review di MovementService.java` |
 | `.claude/agents/amount-compliance-reviewer.md` | Review delle regole sul valore di un importo: validazione, limiti, soglie AML, arrotondamento, valuta, audit regolamentare. Domanda: *questo importo rispetta le regole?* | `voglio introdurre un limite di 5.000 euro per bonifico: rivedi cosa manca` |
 | `.claude/agents/api-contract-reviewer.md` | Review di quello che il LipariBank espone: controller, DTO, codici di stato, formato errori, compatibilità. Domanda: *cosa vede il client, e gli si rompe qualcosa?* | `review il contratto di TransferRequest` |
-| `.claude/skills/review-findings-format/SKILL.md` | Formato unico dei rilievi: riepilogo + array JSON con `file`, `line`, `severity`, `check`, `finding`, `proposed_fix`, `applied: false`; massimo 8 rilievi. Caricata dai tre reviewer (`skills:` nel frontmatter). | automatica |
-| `.claude/hooks/reviewer-guard.mjs` + `.claude/settings.json` (`PreToolUse`) | Presidio: un reviewer non può usare `Edit`/`Write`/`MultiEdit`/`NotebookEdit`, e in `Bash` può solo `git diff/log/show/status/blame`. Riconosce il reviewer dal campo `agent_type` del payload; `exit 2` blocca. | automatico |
-| `.claude/hooks/review-audit.mjs` + `.claude/settings.json` (`PostToolUse`) | Traccia in `.claude/logs/review-audit.log` (ignorato da git) gli strumenti usati dai reviewer, una riga JSON per chiamata. | automatico |
-| `CLAUDE.md` | La regola di instradamento, così la sessione principale delega invece di fare la review da sé. | automatico |
+| `.claude/agents/security-reviewer.md` | Review di autenticazione, autorizzazione e segreti. Domanda: *chi sta chiamando, e il sistema glielo dovrebbe permettere?* | `review della sicurezza di JwtService` |
+| `.claude/skills/review-findings-format/SKILL.md` | Formato unico dei rilievi: riepilogo + array JSON con `file`, `line`, `severity`, `check`, `finding`, `proposed_fix`, `applied: false`; massimo 8 rilievi. Precaricata dai reviewer (`skills:` nel frontmatter), nascosta dal menu `/`. | automatica |
+| `.claude/settings.json` (`permissions`) | `deny` sulla lettura di `.env` e dei file di segreti e sulla modifica dei presidi; `ask` su `git push`. | automatico |
+| `.claude/hooks/reviewers.mjs` | L'elenco unico dei reviewer, con gli strumenti ammessi per ciascuno, importato dai tre hook. | — |
+| `.claude/hooks/reviewer-guard.mjs` (`PreToolUse`, matcher `"*"`) | Presidio a lista bianca: ogni reviewer usa solo gli strumenti del suo ruolo, e in `Bash` solo `git diff/log/show/status/blame` sul repository. Riconosce il reviewer da `agent_type`; `exit 2` blocca; se `node` manca, `\|\| exit 2` blocca lo stesso. | automatico |
+| `.claude/hooks/review-audit.mjs` (`PostToolUse`) | Traccia in `.claude/logs/review-audit.log` (ignorato da git) gli strumenti usati dai reviewer, una riga JSON per chiamata. | automatico |
+| `.claude/hooks/findings-check.mjs` (`SubagentStop`) | Rimanda indietro, con `decision: "block"`, il reviewer che consegna fuori formato. | automatico |
+| `.claude/skills/prova-presidi/SKILL.md` + `.claude/hooks/prova-presidi.mjs` | Riesegue le prove degli hook con payload scritti a mano: atteso e ottenuto per ogni caso. Solo l'utente la invoca. | `/prova-presidi` |
+| `.claude/skills/review-pr/SKILL.md` | Lo slash command del Giorno 3, nella forma di skill: un reviewer per ogni file cambiato. | `/review-pr main` |
+| `CLAUDE.md` + `.claude/skills/review-pr/instradamento.md` | La regola di instradamento, scritta una volta e importata con `@`. | automatico |
+| `.claude/rules/importi.md` | Regole per scrivere codice sugli importi, caricate solo sui file di `movement/`, `account/` e dei changeset (`paths`). | automatica |
 
 ### La regola con cui sono separati i perimetri
 
 Si separa per **la domanda che il reviewer si fa**, e la scelta si applica alla
-**richiesta**, non al contenuto del file (quasi ogni file del LipariBank contiene un
-importo, quindi l'importo da solo non sceglie niente):
-
-1. se la richiesta chiede di una regola sul valore di un importo, o il cambiamento ne
-   introduce una → `amount-compliance-reviewer`, qualunque sia il file;
-2. altrimenti decide il percorso: controller, `dto/`, `GlobalExceptionHandler`, path
-   pubblici → `api-contract-reviewer`; service, entity, repository, changeset →
-   `movement-flow-reviewer`;
-3. `pom.xml`, Docker, `application.yml`, `security/Jwt*`, filtri, test → nessuno.
+**richiesta**, non al contenuto del file. La regola completa ha una sola copia,
+[`.claude/skills/review-pr/instradamento.md`](.claude/skills/review-pr/instradamento.md),
+che `CLAUDE.md` importa e `/review-pr` applica: qui non la si ripete, perché la copia
+che stava in questo README era rimasta indietro (mandava ancora `security/` a nessun
+reviewer).
 
 **Caso difficile, `MovementController.java`.** Sta nel dominio dei movimenti, maneggia un
 importo ed è il contratto esposto. Vince `api-contract-reviewer`, perché un controller è
@@ -213,6 +218,31 @@ segnalare al tutor: in `001-base-schema.yaml` il tipo `DECIMAL(19,2)` va fra vir
 (dentro una mappa YAML in linea la virgola lo spezza e Liquibase fallisce con
 «Unexpected node: 2)»), e in `application.yml` il JDBC URL vuole
 `allowPublicKeyRetrieval=true` («Public Key Retrieval is not allowed»).
+
+### Rifacimento dopo il checkpoint
+
+Che cosa è cambiato rispetto alla consegna del Giorno 1, una ragione per modifica. La
+spiegazione completa, con le fonti e la mappa funzionalità → codice, è in
+[docs/giorno-1.md](docs/giorno-1.md).
+
+- **Presidio fail-closed**: un payload `null` faceva schiantare la guardia con exit 1, che
+  non blocca; ora blocca con 2, e `|| exit 2` nel comando blocca anche se `node` manca.
+- **Lista bianca con matcher `"*"`**: prima la guardia partiva solo su cinque strumenti, e
+  `Agent`, `WebFetch` o un MCP nuovo non la attivavano; ora ogni reviewer ha gli strumenti
+  del suo ruolo, quelli di `finbank-mcp` compresi per `movement-flow-reviewer`.
+- **`git diff` fuori dal repository**: `--no-index`, i percorsi esterni (che attivano la
+  stessa modalità da soli) e le opzioni che leggono o scrivono file sono bloccati.
+- **Elenco unico dei reviewer** in `reviewers.mjs`: l'audit non registrava
+  `security-reviewer`, perché l'elenco era scritto due volte.
+- **Permessi**: tolte le `allow` su git, ridondanti; aggiunte `deny` su segreti e presidi
+  e `ask` su `git push`.
+- **`SubagentStop`**: il formato dei rilievi, che la skill chiedeva, ora è controllato.
+- **`CLAUDE.md` con import e `.claude/rules/importi.md`**: la regola di instradamento ha
+  una sola copia; le regole sugli importi entrano nel contesto solo quando servono.
+- **`/prova-presidi`** e **`/review-pr` come skill**: la prova degli hook si ripete in un
+  comando; il comando del Giorno 3 è nella forma che la documentazione raccomanda.
+- **`maxTurns`** nei quattro reviewer: un tetto ai turni di un reviewer che ritenta
+  comandi bloccati.
 
 ## Code Review Suite
 
