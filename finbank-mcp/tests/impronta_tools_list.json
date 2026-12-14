@@ -1,0 +1,272 @@
+[
+  {
+    "name": "get_account_balance",
+    "title": "Saldo di un conto",
+    "description": "Saldo reale e attuale di un conto del LipariBank, letto dal backend in sola lettura.\n\nUsalo quando una review o una domanda dipende da quanto c'è davvero su un conto:\ninvece di dedurre il saldo leggendo il codice, verifica il dato vero. Non usarlo per\nsapere se un bonifico passerebbe: per quello c'è simulate_transfer_what_if. Restituisce\nsolo saldo, valuta e stato del conto; un conto che non esiste è un errore esplicito.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "description": "Id numerico del conto del LipariBank, es. 1",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "account_id"
+      ]
+    },
+    "outputSchema": {
+      "properties": {
+        "account_id": {
+          "type": "integer"
+        },
+        "balance": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account_id",
+        "balance",
+        "currency",
+        "status"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Saldo di un conto",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_recent_movements",
+    "title": "Ultimi movimenti di un conto",
+    "description": "Ultimi movimenti di un conto del LipariBank, dal più recente, in sola lettura.\n\nUsalo per verificare cosa è successo davvero a un conto: se un bonifico ha registrato\nsia l'uscita sia l'entrata, con quali importi e quando. Non usarlo per il saldo attuale,\nche dà get_account_balance. Restituisce al massimo 20 movimenti; per ciascuno solo tipo,\nimporto, conto di controparte e istante, mai la causale scritta da terzi.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "description": "Id numerico del conto del LipariBank, es. 1",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 10,
+          "description": "Quanti movimenti, dal più recente: al massimo 20",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "account_id"
+      ]
+    },
+    "outputSchema": {
+      "properties": {
+        "account_id": {
+          "type": "integer"
+        },
+        "movimenti": {
+          "items": {
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "string"
+              },
+              "counterparty_account_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "executed_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "amount",
+              "counterparty_account_id",
+              "executed_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "troncato": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account_id",
+        "movimenti",
+        "troncato"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Ultimi movimenti di un conto",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "simulate_transfer_what_if",
+    "title": "Simulazione di un bonifico, senza eseguirlo",
+    "description": "Simula un bonifico fra due conti del LipariBank SENZA muovere denaro.\n\nLegge i due conti in sola lettura e dice se il bonifico sarebbe ammesso, rifiutato o\nsospeso per la verifica antiriciclaggio («in_verifica», sopra 10.000 EUR) secondo la\nPolicy bonifici e la Policy AML, con i saldi prima e dopo e gli articoli applicati.\nUsalo in una review che tocca i movimenti per verificare cosa succederebbe davvero ai\nconti. Non usarlo per eseguire un bonifico: non chiama mai l'endpoint che li esegue,\ne «denaro_mosso» è sempre false.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from_account_id": {
+          "description": "Id numerico del conto del LipariBank, es. 1",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "to_account_id": {
+          "description": "Id numerico del conto del LipariBank, es. 1",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Importo in EUR con al più due decimali, es. 100.00"
+        }
+      },
+      "required": [
+        "from_account_id",
+        "to_account_id",
+        "amount"
+      ]
+    },
+    "outputSchema": {
+      "properties": {
+        "esito": {
+          "enum": [
+            "ammesso",
+            "rifiutato",
+            "in_verifica"
+          ],
+          "type": "string"
+        },
+        "motivi": {
+          "items": {
+            "properties": {
+              "regola": {
+                "type": "string"
+              },
+              "dettaglio": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "regola",
+              "dettaglio"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "aml": {
+          "items": {
+            "properties": {
+              "regola": {
+                "type": "string"
+              },
+              "dettaglio": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "regola",
+              "dettaglio"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "prima": {
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        "dopo": {
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        "valuta": {
+          "type": "string"
+        },
+        "denaro_mosso": {
+          "const": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "esito",
+        "motivi",
+        "aml",
+        "prima",
+        "dopo",
+        "valuta",
+        "denaro_mosso"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "title": "Simulazione di un bonifico, senza eseguirlo",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

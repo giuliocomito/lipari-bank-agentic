@@ -1,0 +1,4 @@
+# Dipendenze di finbank-mcp, con la versione fissata: un aggiornamento
+# non controllato potrebbe cambiare ciò che il server espone (rug pull).
+fastmcp==4.1.4
+httpx==0.28.1
