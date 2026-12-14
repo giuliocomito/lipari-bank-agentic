@@ -1,13 +1,11 @@
-"""Prova sul campo di finbank-mcp: una sessione vera, due domande, una traccia salvata.
+"""Prova di finbank-mcp in una sessione vera, che consuma credito.
 
     .venv/Scripts/python finbank-mcp/prova_review.py
 
-1. chiede quali strumenti MCP sono disponibili;
-2. chiede una review di MovementService.java senza nominare gli strumenti, e registra
-   ogni chiamata a strumento fatta dalla sessione e dal reviewer.
-
-Il server è dichiarato da .mcp.json; le credenziali arrivano dall'ambiente
-(FINBANK_USERNAME, FINBANK_PASSWORD). La traccia finisce in reviews/mcp/.
+Lo script chiede prima quali strumenti MCP sono disponibili, poi una review di MovementService.java
+senza nominare gli strumenti, e registra ogni chiamata a strumento della sessione e del reviewer.
+Il server è dichiarato in .mcp.json e le credenziali arrivano dall'ambiente (FINBANK_USERNAME,
+FINBANK_PASSWORD). La traccia viene salvata in reviews/mcp/.
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessag
                               TextBlock, ToolUseBlock, query)
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")  # la console di Windows non usa UTF-8 in modo predefinito
 except (AttributeError, ValueError):
     pass
 
@@ -36,13 +34,16 @@ STRUMENTI_MCP = ["mcp__finbank-mcp__get_account_balance", "mcp__finbank-mcp__lis
 
 
 def server_da_mcp_json() -> dict:
-    """Lo stesso .mcp.json della sessione interattiva, con le ${VAR} risolte dall'ambiente."""
+    """Legge i server dichiarati in .mcp.json, con le ${VAR} risolte dall'ambiente."""
     def espandi(valore: str) -> str:
+        """Sostituisce ogni ${NOME} o ${NOME:-predefinito} con il valore dell'ambiente."""
         def sostituisci(m):
+            """Restituisce il valore della variabile, o quello predefinito se manca."""
             nome, _, predefinito = m.group(1).partition(":-")
             return os.environ.get(nome, predefinito)
         return re.sub(r"\$\{([^}]+)\}", sostituisci, valore)
 
+    # @corso mcp-json: lo stesso file che usa la sessione interattiva
     dati = json.loads((RADICE / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     for cfg in dati.values():
         cfg["command"] = str(RADICE / cfg["command"])
@@ -52,6 +53,7 @@ def server_da_mcp_json() -> dict:
 
 
 async def sessione(prompt: str) -> dict:
+    """Esegue una sessione con il server MCP e raccoglie testo, chiamate a strumento, costo e turni."""
     testo, chiamate, costo, turni = [], [], 0.0, 0
     async for msg in query(prompt=prompt, options=ClaudeAgentOptions(
         cwd=str(RADICE),
@@ -66,6 +68,7 @@ async def sessione(prompt: str) -> dict:
         if isinstance(msg, AssistantMessage):
             for b in msg.content:
                 if isinstance(b, ToolUseBlock):
+                    # @corso reviewer-usa-mcp: parent_tool_use_id indica una chiamata fatta dal subagent
                     chiamate.append({"chi": "reviewer" if msg.parent_tool_use_id else "sessione",
                                      "strumento": b.name, "argomenti": b.input})
                 elif isinstance(b, TextBlock) and msg.parent_tool_use_id is None:
@@ -76,17 +79,20 @@ async def sessione(prompt: str) -> dict:
 
 
 def righe_audit() -> list[dict]:
+    """Legge le righe del registro di audit del server."""
     if not AUDIT.exists():
         return []
     return [json.loads(r) for r in AUDIT.read_text(encoding="utf-8").splitlines() if r.strip()]
 
 
 async def main() -> None:
+    """Esegue le due sessioni e scrive la traccia con le chiamate viste dalla sessione e dal server."""
     inizio = datetime.now()
     prima = len(righe_audit())
 
     elenco = await sessione("Quali strumenti MCP hai a disposizione? Elencali per nome, con una riga "
                             "su cosa fa ciascuno. Non usarli.")
+    # @corso reviewer-usa-mcp: la richiesta non nomina gli strumenti, che il reviewer deve scegliere da solo
     review = await sessione("Fammi la review di src/main/java/com/lipari/bank/movement/MovementService.java")
 
     nuove = righe_audit()[prima:]
@@ -110,7 +116,7 @@ async def main() -> None:
            f"turni della review: {review['turni']}._", ""]
     testo = "\n".join(md)
     for radice in (json.dumps(str(RADICE) + os.sep)[1:-1], str(RADICE) + os.sep):
-        testo = testo.replace(radice, "")  # la traccia si committa: niente percorsi della macchina
+        testo = testo.replace(radice, "")  # la traccia va nel repository senza i percorsi della macchina
     out.write_text(testo, encoding="utf-8")
 
     usati = sorted({c["strumento"] for c in review["chiamate"] if c["strumento"].startswith("mcp__")})
