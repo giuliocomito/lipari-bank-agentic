@@ -8,7 +8,7 @@ Il rifacimento parte dal codice consegnato, corregge i difetti trovati nella map
 
 ## Ambiente e fonti
 
-Le verifiche usano l'interprete `C:\Users\Giulio Comito\Documents\progetto-di-partenza\.venv\Scripts\python.exe` (Python 3.14), con `claude-agent-sdk` 0.2.174, la versione fissata in `requirements-suite.txt`, e la CLI 2.1.310 inclusa nel pacchetto. Ogni campo usato è stato controllato due volte: sulla documentazione ufficiale e sul codice installato in `site-packages/claude_agent_sdk`, in particolare `types.py` (le classi `ClaudeAgentOptions`, `ResultMessage`, `HookMatcher`, `ModelUsage`) e `_internal/transport/subprocess_cli.py` (la costruzione della riga di comando della CLI e dell'ambiente del processo).
+Le verifiche usano l'interprete della venv del progetto, `.venv\Scripts\python.exe` (Python 3.14), creata come indica la sezione «Code Review Suite» del README, con `claude-agent-sdk` 0.2.174, la versione fissata in `requirements-suite.txt`, e la CLI 2.1.310 inclusa nel pacchetto. Ogni campo usato è stato controllato due volte: sulla documentazione ufficiale e sul codice installato in `site-packages/claude_agent_sdk`, in particolare `types.py` (le classi `ClaudeAgentOptions`, `ResultMessage`, `HookMatcher`, `ModelUsage`) e `_internal/transport/subprocess_cli.py` (la costruzione della riga di comando della CLI e dell'ambiente del processo).
 
 Pagine aperte e lette per questo lavoro:
 
@@ -182,7 +182,7 @@ LangGraph e OpenCode (capitolo 12) sono percorsi alternativi. LangGraph descrive
 
 ## Prove eseguite
 
-Tutte le prove sono state lanciate dalla cartella `C:\Users\Giulio Comito\Documents\lipari-bank-agentic-wt\g2` con l'interprete della venv indicata sopra.
+Tutte le prove sono state lanciate dalla radice del repository con l'interprete della venv indicata sopra.
 
 - `python -m unittest discover -s suite_tests -v`: 32 test, tutti superati, in circa tre secondi. Prima del rifacimento i test erano 13; i quattro test di riproduzione dei difetti B1, B2, B4 e B6 sono stati scritti e committati prima delle correzioni e fallivano tutti sul codice di partenza (commit `30989ed`).
 - `python code_review_suite.py --help`: stampa le opzioni, comprese `--tetto-token` e `--otel` (lo verifica anche `test_help`).
@@ -195,7 +195,7 @@ Queste prove chiamano il modello e costano denaro: vanno lanciate a mano, da Pow
 1. Il run completo.
 
    ```powershell
-   & "C:\Users\Giulio Comito\Documents\progetto-di-partenza\.venv\Scripts\python.exe" code_review_suite.py src/main/java/com/lipari/bank/ --fail-on CRITICAL
+   .venv\Scripts\python.exe code_review_suite.py src/main/java/com/lipari/bank/ --fail-on CRITICAL
    ```
 
    Nel report `reviews/suite/report-<data>-<id>.md` si controllano quattro reviewer con ✓, la colonna «sessione» valorizzata, la colonna «token» con valori molto più alti dei circa 53.000 del run di ottobre (ora comprendono i subagent), il costo stimato per worker sotto 1,125 dollari, nessuna sezione fallita e, se compare, la sezione «Strumenti negati». Nel log `.claude/logs/suite-audit.jsonl` si filtrano le righe del correlation ID: gli eventi «avvio» dei quattro worker devono cadere entro pochi millisecondi, ogni worker deve avere un evento «strumento» con `nome=Agent` e `subagent=false`, e la riga «fine» deve riportare il `session_id`. Se compaiono eventi `Read` o `Grep` con `subagent=true`, la CLI inoltra anche i blocchi strumento del subagent. Il codice di uscita atteso è 4 se ci sono rilievi CRITICAL, altrimenti 0. Se la colonna dei token si avvicina a 750.000 per worker, conviene alzare `TETTO_TOKEN`. Il report e il JSON vanno poi committati in `reviews/suite/` come run reale del rifacimento.
@@ -203,7 +203,7 @@ Queste prove chiamano il modello e costano denaro: vanno lanciate a mano, da Pow
 2. Il tetto di tempo con gather.
 
    ```powershell
-   & "C:\Users\Giulio Comito\Documents\progetto-di-partenza\.venv\Scripts\python.exe" code_review_suite.py src/main/java/com/lipari/bank/security/ --tetto-secondi 20
+   .venv\Scripts\python.exe code_review_suite.py src/main/java/com/lipari/bank/security/ --tetto-secondi 20
    ```
 
    Il risultato atteso è il codice di uscita 3 (`$LASTEXITCODE`), il report con «Run interrotto: durata oltre il tetto di 20.0s» e quattro eventi «interrotto» nel log, prima dell'evento «tetto superato» della suite.
@@ -215,7 +215,7 @@ Queste prove chiamano il modello e costano denaro: vanno lanciate a mano, da Pow
    ```powershell
    $env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318"
    $env:OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
-   & "C:\Users\Giulio Comito\Documents\progetto-di-partenza\.venv\Scripts\python.exe" code_review_suite.py src/main/java/com/lipari/bank/security/ --otel
+   .venv\Scripts\python.exe code_review_suite.py src/main/java/com/lipari/bank/security/ --otel
    ```
 
    Nel collector devono arrivare span `claude_code.interaction`, `claude_code.llm_request` e `claude_code.tool` con l'attributo di risorsa `suite.correlation_id` uguale al correlation ID stampato dallo script.
