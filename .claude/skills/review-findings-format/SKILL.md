@@ -5,12 +5,14 @@ description: >
   reviewer (movement-flow, amount-compliance, api-contract, security o uno futuro) consegna i
   risultati di una review, e quando si aggregano o si confrontano rilievi di reviewer
   diversi. Non serve per scrivere o correggere codice.
-allowed-tools: []
+user-invocable: false
 ---
 
 # Formato dei rilievi di review — LipariBank
 
 Ogni review si consegna in due parti, in quest'ordine e senza altro testo intorno.
+L'hook `SubagentStop` (`.claude/hooks/findings-check.mjs`) controlla l'array JSON e
+rimanda indietro il reviewer che consegna fuori formato.
 
 ## 1. Riepilogo
 
