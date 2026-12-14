@@ -1,34 +1,55 @@
-# LipariBank — il progetto su cui lavori
+# LipariBank: reviewer, orchestrazione e server MCP con Claude Code
 
-Backend REST Spring Boot 3.3 su Java 21, con i tre concetti minimi di una banca: `Customer`, `Account`, `Movement`. Gira, ha un database vero e un'autenticazione vera, ed è la codebase che i tuoi agent leggeranno, recensiranno e interrogheranno per tre giorni.
+Questo repository raccoglie il Project Work che ho svolto per il bootcamp «AI Agentic con Claude Code & Open Code» di Lipari. Il punto di partenza è il LipariBank fornito dal corso, un backend REST in Spring Boot 3.3 e Java 21 con tre sole entità: `Customer`, `Account` e `Movement`. Il codice Java è rimasto quello del corso, perché il bootcamp non chiede di modificarlo: serve da bersaglio per gli agenti che ho costruito nelle tre giornate.
 
-Il bootcamp **non insegna Spring e non ti chiede di scrivere Java**. Questo progetto è il bersaglio: quello che scrivi tu sta in `.claude/`, in `.opencode/` e negli script che orchestrano gli agent. Il LipariBank è ciò su cui li fai lavorare.
+Il lavoro è diviso in tre fasi, una per giornata:
 
-Se arrivi dal Bootcamp Microservizi del catalogo Lipari e hai il tuo LipariBank Multi-Service, usa quello: è più ricco e va benissimo. Questo serve a chi arriva senza un progetto banking in mano, e nessuna giornata dà per scontato che tu abbia l'uno o l'altro.
+| Fase | Che cosa ho costruito | Dove si trova | Sezione |
+|---|---|---|---|
+| Giorno 1 | Quattro reviewer con perimetri separati, una skill per il formato dei rilievi, permessi e hook che impediscono ai reviewer di scrivere | `.claude/`, `CLAUDE.md` | [Claude Code Assets](#claude-code-assets) |
+| Giorno 2 | Uno script che lancia i quattro reviewer in parallelo con il Claude Agent SDK, con tetti di tempo, costo e token e un report unico | `code_review_suite.py` | [Code Review Suite](#code-review-suite) |
+| Giorno 3 | Un server MCP in sola lettura che dà ai reviewer saldi, movimenti e simulazioni reali, insieme al testo delle policy | `finbank-mcp/`, `.mcp.json` | [MCP Server](#mcp-server--fase-3) |
 
----
+A novembre ho consegnato una prima versione, che corrisponde all'etichetta `v1.0-mcp`. Dopo il checkpoint ho rifatto le tre fasi: ho corretto i difetti che avevo trovato e ho aggiunto le funzionalità del corso che mancavano. Le versioni rifatte corrispondono alle etichette `g1`, `g2` e `g3`. Per ogni giornata il documento `docs/giorno-N.md` collega le funzionalità spiegate nel corso al punto del codice in cui le ho implementate.
 
-## Farlo partire
+## Come trovare una funzionalità nel codice
 
-Serve Docker. Maven no: il progetto porta il **wrapper**, che al primo uso scarica da sé la versione giusta.
+Ho segnato ogni punto del codice che implementa una funzionalità del corso con un commento `@corso <etichetta>`, per esempio `@corso asyncio-gather` oppure `@corso hook-pretooluse`. Per trovarla basta cercare l'etichetta in VS Code con Ctrl+Maiusc+F. In alternativa si può usare lo script che genera l'indice completo:
 
-```bash
-docker compose up -d          # MySQL 8 sulla 3306, con volume persistente
-./mvnw spring-boot:run           # l'applicazione sulla 8080
+```powershell
+python scripts/indice_corso.py            # tutte le funzionalità, giorno per giorno, con file e riga
+python scripts/indice_corso.py gather     # solo quelle che contengono «gather»
+python scripts/indice_corso.py --verifica # segnala etichette sconosciute o rimaste senza posizione
 ```
 
-Liquibase crea lo schema e i dati di esempio al primo avvio: due clienti, due conti con saldo, due utenti.
+I file JSON non ammettono commenti, e nei file Markdown dei reviewer i commenti finirebbero nel prompt. Per questi file lo script trova la riga con una ricerca testuale, che ho definito al suo interno. L'indice si ricava sempre dal codice, quindi resta valido anche dopo una modifica.
 
-Verifica che risponda:
+## Prerequisiti
 
-```bash
-curl -s localhost:8080/actuator/health
-# → {"status":"UP"}
+Il backend richiede Docker e Java 21; Maven non serve, perché il progetto include il wrapper. Gli script del Giorno 2 e del Giorno 3 richiedono Python 3.11 o successivo e un ambiente virtuale nella radice del repository, che `.mcp.json` si aspetta in `.venv`:
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-suite.txt -r finbank-mcp/requirements.txt
 ```
 
-### Autenticarsi e fare un bonifico
+Le prove automatiche non chiamano il modello e non richiedono il backend:
 
-Tutto ciò che non è `/api/auth/**` o `/actuator/**` vuole un token.
+```powershell
+node .claude/hooks/prova-presidi.mjs                          # presidi del Giorno 1
+.venv\Scripts\python -m unittest discover -s suite_tests      # orchestratore del Giorno 2
+.venv\Scripts\python -m unittest discover -s finbank-mcp/tests # server MCP del Giorno 3
+```
+
+## Avviare il backend
+
+```bash
+docker compose up -d       # MySQL 8 sulla porta 3306, con volume persistente
+./mvnw spring-boot:run     # l'applicazione sulla porta 8080
+curl -s localhost:8080/actuator/health   # risponde {"status":"UP"}
+```
+
+Al primo avvio Liquibase crea lo schema e i dati di esempio: due clienti, due conti con 1000,00 e 500,00 euro e due utenti, `alice` / `alice123` e `bob` / `bob123`. Tutti gli endpoint, tranne `/api/auth/**` e `/actuator/**`, richiedono un token, che si ottiene con il login:
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/login \
@@ -42,71 +63,31 @@ curl -s -X POST localhost:8080/api/movements/transfer \
   -d '{"fromAccountId":1,"toAccountId":2,"amount":100.00,"description":"prova"}'
 ```
 
-Il secondo utente è `bob` / `bob123`, e i due conti di partenza hanno 1000,00 e 500,00 euro.
-
-### Gli endpoint, tutti quelli che ci sono
-
-| Metodo e percorso | Cosa fa | Token |
+| Metodo e percorso | Funzione | Token |
 |---|---|:-:|
-| `POST /api/auth/login` | restituisce un JWT dato username e password | no |
-| `POST /api/movements/transfer` | trasferisce fra due conti e registra i movimenti | sì |
-| `GET /api/movements?accountId=1` | i movimenti di un conto, dal più recente | sì |
-| `GET /api/accounts/{id}` | un conto | sì |
-| `GET /api/accounts/with-movements` | tutti i conti, ciascuno con i suoi movimenti | sì |
-| `GET /actuator/health` | stato dell'applicazione | no |
+| `POST /api/auth/login` | restituisce un JWT a partire da username e password | no |
+| `POST /api/movements/transfer` | trasferisce un importo fra due conti e registra i movimenti | sì |
+| `GET /api/movements?accountId=1` | restituisce i movimenti di un conto, dal più recente | sì |
+| `GET /api/accounts/{id}` | restituisce un conto | sì |
+| `GET /api/accounts/with-movements` | restituisce tutti i conti con i rispettivi movimenti | sì |
+| `GET /actuator/health` | restituisce lo stato dell'applicazione | no |
 
----
-
-## Com'è fatto
+## Struttura del backend
 
 ```
-progetto-di-partenza/
-├── pom.xml
-├── Dockerfile
-├── docker-compose.yml
-├── .gitignore
-└── src/
-    ├── main/
-    │   ├── java/com/lipari/bank/
-    │   │   ├── LipariBankApplication.java
-    │   │   ├── common/
-    │   │   │   ├── CorrelationIdFilter.java      un id di correlazione nell'MDC dei log
-    │   │   │   └── GlobalExceptionHandler.java   @RestControllerAdvice
-    │   │   ├── customer/       Customer, CustomerRepository
-    │   │   ├── account/        Account (saldo in BigDecimal), Repository, Controller
-    │   │   ├── movement/       Movement, Repository, Service, Controller, dto/
-    │   │   ├── security/       SecurityConfig, JwtFilter, JwtService
-    │   │   └── web/            AuthController
-    │   └── resources/
-    │       ├── application.yml
-    │       └── db/changelog/   lo schema e i dati di esempio, in Liquibase
-    └── test/
-        └── java/com/lipari/bank/TransferIT.java  il caso felice del bonifico
+src/main/java/com/lipari/bank/
+├── LipariBankApplication.java
+├── common/     CorrelationIdFilter (id di correlazione nei log), GlobalExceptionHandler
+├── customer/   Customer, CustomerRepository
+├── account/    Account (saldo in BigDecimal), AccountRepository, AccountController
+├── movement/   Movement, MovementRepository, MovementService, MovementController, dto/
+├── security/   SecurityConfig, JwtFilter, JwtService
+└── web/        AuthController
+src/main/resources/db/changelog/   schema e dati di esempio in Liquibase
+src/test/java/com/lipari/bank/TransferIT.java   prova del bonifico riuscito
 ```
 
-Diciannove classi Java, due changeset Liquibase. Il cuore è `MovementService.transfer()`: è il metodo transazionale che sposta il denaro, ed è il posto da cui conviene partire a leggere.
-
----
-
-## Il repository git
-
-Il progetto arriva come cartella, non come repository, e il `.gitignore` c'è già. Inizializzalo prima di cominciare, perché ogni giornata ti chiede di lavorare per commit:
-
-```bash
-git init
-git add -A
-git commit -m "LipariBank: punto di partenza del bootcamp"
-```
-
----
-
-## Cosa non è
-
-Non è un sistema production-grade, e non pretende di esserlo: non ha circuit breaker, né retry, né audit trail completo, né multi-valuta. Non è multi-servizio: c'è un solo Spring service, che non parla con nessun altro. E non è pronto per un cluster: niente profili per ambiente, niente telemetria, niente probe pensate per la produzione.
-
-Soprattutto: **non è un'architettura modello.** È un backend scritto come lo scrive una squadra sotto scadenza, con le scorciatoie che una squadra sotto scadenza prende. È esattamente per questo che serve: i tuoi reviewer avranno qualcosa di vero da trovare, e quello che troveranno non te l'ha suggerito nessuno.
-
-Per la stessa ragione, se lo riusi fuori dal bootcamp trattalo come codice da recensire, non come codice da mostrare.
+Il metodo centrale è `MovementService.transfer()`, cioè la transazione che sposta il denaro. Il backend non è pensato per la produzione e contiene volutamente le scorciatoie tipiche di un progetto scritto in fretta: per questo motivo è un buon bersaglio per i reviewer, che vi trovano difetti reali.
 
 ---
 
