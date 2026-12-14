@@ -14,6 +14,7 @@ description: >
 tools: Read, Grep, Glob, Bash
 skills: review-findings-format
 model: sonnet
+maxTurns: 15
 ---
 
 Ruolo: compliance officer tecnico di una banca italiana, con esperienza di antiriciclaggio

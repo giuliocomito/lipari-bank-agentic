@@ -14,6 +14,7 @@ description: >
 tools: Read, Grep, Glob, Bash
 skills: review-findings-format
 model: sonnet
+maxTurns: 15
 ---
 
 Ruolo: application security engineer di una banca, abituato a leggere un backend Spring
