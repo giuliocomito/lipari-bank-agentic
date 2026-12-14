@@ -154,6 +154,7 @@ class Log:
 
 def richiesta(nome: str, bersaglio: str) -> str:
     """Compone il prompt che chiede al worker di affidare la review al proprio subagent."""
+    # @corso subagent-esplicito: il worker nomina il subagent e gli passa solo il bersaglio
     return (
         f"Usa il subagent {nome} per la review di: {bersaglio}\n\n"
         "Il subagent consegna nel formato della skill review-findings-format. "
@@ -287,6 +288,7 @@ def interpreta(esito: Esito, msg: ResultMessage) -> None:
 def normalizza(r: object, reviewer: str) -> dict | None:
     """Uniforma un rilievo e lo scarta se non ha una gravità nota, un file e una riga positiva.
     Lo schema controlla la forma del rilievo, non il suo senso."""
+    # @corso validazione-rilievi: oltre allo schema, scarta i rilievi senza senso
     if not isinstance(r, dict):
         return None
     gravita = str(r.get("severity", "")).upper()
