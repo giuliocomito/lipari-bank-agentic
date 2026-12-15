@@ -191,6 +191,7 @@ def posizioni_da_ancore():
 
 def main() -> int:
     """Stampa l'indice, o con --verifica controlla che vocabolario e codice coincidano."""
+    sys.stdout.reconfigure(encoding="utf-8")  # le lettere accentate restano leggibili nel terminale di Windows
     argomenti = sys.argv[1:]
     verifica = "--verifica" in argomenti
     filtro = next((a.lower() for a in argomenti if not a.startswith("--")), "")
