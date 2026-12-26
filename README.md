@@ -110,7 +110,7 @@ rilievi. Tutto sta in `.claude/`, e Claude Code lo carica da sé all'apertura de
 | `.claude/skills/review-findings-format/SKILL.md` | Formato unico dei rilievi: una riga di riepilogo e un array JSON con `file`, `line`, `severity`, `check`, `finding`, `proposed_fix` e `applied: false`, al massimo 8 rilievi. I reviewer la precaricano con `skills:` e non compare nel menu `/`. | automatica |
 | `.claude/settings.json` (`permissions`) | `deny` sulla lettura di `.env` e dei file con segreti e sulla modifica dei presidi; `ask` su `git push`. | automatico |
 | `.claude/hooks/reviewers.mjs` | L'elenco unico dei reviewer con gli strumenti ammessi per ciascuno, importato dai tre hook. | nessuno |
-| `.claude/hooks/reviewer-guard.mjs` (`PreToolUse`, matcher `"*"`) | Presidio a lista bianca: ogni reviewer usa solo gli strumenti del suo ruolo e, in `Bash`, solo `git diff/log/show/status/blame` sul repository. Riconosce il reviewer da `agent_type` e blocca con `exit 2`; se `node` manca, blocca lo stesso grazie a `\|\| exit 2`. | automatico |
+| `.claude/hooks/reviewer-guard.mjs` (`PreToolUse`, matcher `"*"`) | Presidio a lista bianca: ogni reviewer usa solo gli strumenti del suo ruolo e, in `Bash`, solo `git diff/log/show/status/blame` sul repository, con le opzioni elencate in `git-in-lettura.json`. Riconosce il reviewer da `agent_type` e blocca con `exit 2`; se `node` manca, blocca lo stesso grazie a `\|\| exit 2`. | automatico |
 | `.claude/hooks/review-audit.mjs` (`PostToolUse`) | Registra in `.claude/logs/review-audit.log`, ignorato da Git, gli strumenti usati dai reviewer, una riga JSON per chiamata. | automatico |
 | `.claude/hooks/findings-check.mjs` (`SubagentStop`) | Rimanda indietro con `decision: "block"` il reviewer che consegna fuori formato. | automatico |
 | `.claude/skills/prova-presidi/SKILL.md` e `.claude/hooks/prova-presidi.mjs` | Riesegue le prove degli hook con payload scritti a mano e mostra l'esito atteso e quello ottenuto. La lancia solo l'utente. | `/prova-presidi` |
@@ -212,6 +212,9 @@ modifica. La spiegazione completa, con le fonti e la tabella delle funzionalità
   compresi quelli di `finbank-mcp` per `movement-flow-reviewer`.
 - `git diff` fuori dal repository: ho bloccato `--no-index`, i percorsi esterni, che attivano da
   soli la stessa modalità, e le opzioni che leggono o scrivono file.
+- Opzioni di git ammesse una per una: `git log --out"put"=x.txt` aggirava l'elenco delle opzioni
+  vietate e creava un file; ora passano solo le opzioni di `.claude/hooks/git-in-lettura.json`,
+  nell'hook e nella suite.
 - Elenco unico dei reviewer in `reviewers.mjs`: l'audit non registrava `security-reviewer`,
   perché l'elenco era scritto due volte.
 - Permessi: ho tolto le `allow` su git, che erano ridondanti, e ho aggiunto le `deny` su segreti

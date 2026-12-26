@@ -325,6 +325,14 @@ class Guardrail(unittest.TestCase):
         """Verifica che la guardia lasci passare git in lettura."""
         self.assertIsNone(self.decisione("Bash", command="git log -5"))
 
+    def test_stessa_regola_dell_hook_javascript(self):
+        """Verifica la regola su git con gli stessi comandi usati da prova-presidi.mjs."""
+        casi = json.loads((suite.RADICE / ".claude/hooks/casi-guardia.json").read_text(encoding="utf-8"))
+        for comando in casi["ammessi"]:
+            self.assertIsNone(self.decisione("Bash", command=comando), comando)
+        for comando in casi["vietati"]:
+            self.assertEqual(self.decisione("Bash", command=comando), "deny", comando)
+
     def test_le_opzioni_portano_hook_e_permission_mode(self):
         """Verifica che le opzioni registrino la guardia come hook e impostino dontAsk."""
         o = suite.opzioni({})

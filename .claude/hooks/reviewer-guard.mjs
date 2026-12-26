@@ -1,15 +1,35 @@
 // Hook PreToolUse con matcher "*": ogni reviewer usa solo gli strumenti del suo ruolo e, in Bash,
 // solo git in lettura dentro il repository. La sessione principale e gli altri subagent passano.
+import { readFileSync } from "node:fs";
 import { REVIEWERS, traccia, leggiPayload } from "./reviewers.mjs";
 
-// @corso git-sola-lettura: i soli sottocomandi git ammessi
-const GIT_IN_LETTURA = /^git\s+(diff|log|show|status|blame)(\s|$)/;
-// Operatori della shell, cioè un secondo comando, una redirezione su file o una sostituzione.
-const OPERATORI = /[;&|<>`$()\n]/;
-// Opzioni di git che scrivono su file, eseguono programmi o leggono file fuori dal repository.
-const OPZIONI = /--output|--ext-diff|--textconv|--no-index|--contents|--ignore-revs-file|--orderfile|\s-O|^git\s+blame\b.*\s-S/;
+// @corso git-sola-lettura: i soli sottocomandi e le sole opzioni ammessi, letti anche da code_review_suite.py
+const GIT = JSON.parse(readFileSync(new URL("./git-in-lettura.json", import.meta.url), "utf8"));
+// Soli caratteri ammessi in un comando. Virgolette, barre rovesciate e graffe restano fuori perché la shell
+// le elabora dopo il controllo: --out"put" passerebbe e diventerebbe --output, che scrive un file.
+const CARATTERI = /^[A-Za-z0-9 _.,:@^~=+/%-]+$/;
+// Forme brevi con un numero: -5, -U3, -n5 e -L10,20.
+const FORMA_BREVE = /^-(\d+|[Un]\d+|L\d+,\d+)$/;
 // Percorsi assoluti o che risalgono, perché con un percorso esterno git diff passa da solo a --no-index.
-const FUORI = /[A-Za-z]:[\\/]|(^|[\s=])[\\/~]|\.\.[\\/]/;
+const ESTERNO = /^(?:[A-Za-z]:|\/|~)|(?:^|[/:])\.\.(?:\/|$)/;
+
+// Restituisce il motivo per cui un comando va bloccato, oppure null se è git in lettura sul repository.
+function motivoComando(comando) {
+  if (!CARATTERI.test(comando)) return "il comando contiene caratteri che la shell può trasformare";
+  const [programma, sottocomando, ...argomenti] = comando.split(/ +/);
+  if (programma !== "git" || !GIT.sottocomandi.includes(sottocomando)) return "non è un comando git in lettura";
+  return argomenti.map(motivoArgomento).find((motivo) => motivo !== null) ?? null;
+}
+
+// Controlla un argomento: un'opzione deve essere nell'elenco, un percorso deve restare nel repository.
+function motivoArgomento(argomento) {
+  if (!argomento.startsWith("-")) return ESTERNO.test(argomento) ? `il percorso ${argomento} esce dal repository` : null;
+  const [nome, valore] = argomento.split(/=(.*)/s);
+  const nota = valore === undefined
+    ? GIT.opzioni.includes(nome) || FORMA_BREVE.test(nome)
+    : GIT.opzioni_con_valore.includes(nome);
+  return nota ? null : `l'opzione ${nome} non è fra quelle ammesse`;
+}
 
 // Registra il blocco nell'audit, scrive il motivo su stderr ed esce con 2.
 function blocca(motivo, ev) {
@@ -32,11 +52,12 @@ if (!ammessi.has(ev.tool_name)) {
   blocca(`${ev.agent_type} non può usare ${ev.tool_name}: fuori dagli strumenti del suo ruolo`, ev);
 }
 
-// @corso git-sola-lettura: Bash passa solo con git in lettura, senza operatori, opzioni pericolose o percorsi esterni
+// @corso git-sola-lettura: Bash passa solo con sottocomandi, opzioni e caratteri dell'elenco
 if (ev.tool_name === "Bash") {
   const cmd = String(ev.tool_input?.command ?? "").trim();
-  if (!GIT_IN_LETTURA.test(cmd) || OPERATORI.test(cmd) || OPZIONI.test(cmd) || FUORI.test(cmd)) {
-    blocca(`${ev.agent_type} può eseguire solo git diff/log/show/status/blame sul repository, non «${cmd.slice(0, 80)}»`, ev);
+  const motivo = motivoComando(cmd);
+  if (motivo) {
+    blocca(`${ev.agent_type} può eseguire solo git diff/log/show/status/blame sul repository, non «${cmd.slice(0, 80)}»: ${motivo}`, ev);
   }
 }
 

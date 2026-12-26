@@ -93,7 +93,7 @@ Con `output_format={"type": "json_schema", "schema": ...}` la CLI aggiunge lo st
 
 ### Permessi nel codice
 
-Ho aggiunto `guardia`, un hook `PreToolUse` in Python con la regola di `reviewer-guard.mjs`. Ho scelto un hook e non `can_use_tool` perché la callback non viene chiamata per gli strumenti già approvati. La pagina sugli hook (https://code.claude.com/docs/en/agent-sdk/hooks) precisa che l'hook vede anche le chiamate del subagent e che l'SDK lo affianca agli hook di progetto, con il `deny` che prevale. I rifiuti di `permission_denials` finiscono nella sezione «Strumenti negati» del report.
+Ho aggiunto `guardia`, un hook `PreToolUse` in Python con la regola di `reviewer-guard.mjs`: le due guardie leggono i comandi ammessi dallo stesso file, `.claude/hooks/git-in-lettura.json`, e si provano sugli stessi casi. Ho scelto un hook e non `can_use_tool` perché la callback non viene chiamata per gli strumenti già approvati. La pagina sugli hook (https://code.claude.com/docs/en/agent-sdk/hooks) precisa che l'hook vede anche le chiamate del subagent e che l'SDK lo affianca agli hook di progetto, con il `deny` che prevale. I rifiuti di `permission_denials` finiscono nella sezione «Strumenti negati» del report.
 
 ### Osservabilità
 

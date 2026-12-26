@@ -1,0 +1,52 @@
+{
+  "sottocomandi": [
+    "blame",
+    "diff",
+    "log",
+    "show",
+    "status"
+  ],
+  "opzioni": [
+    "--",
+    "--abbrev-commit",
+    "--all",
+    "--branch",
+    "--cached",
+    "--first-parent",
+    "--follow",
+    "--graph",
+    "--merges",
+    "--name-only",
+    "--name-status",
+    "--no-color",
+    "--no-merges",
+    "--numstat",
+    "--oneline",
+    "--patch",
+    "--porcelain",
+    "--reverse",
+    "--short",
+    "--shortstat",
+    "--staged",
+    "--stat",
+    "--summary",
+    "--word-diff",
+    "-M",
+    "-b",
+    "-n",
+    "-p",
+    "-s",
+    "-w"
+  ],
+  "opzioni_con_valore": [
+    "--author",
+    "--diff-filter",
+    "--format",
+    "--grep",
+    "--max-count",
+    "--pretty",
+    "--since",
+    "--unified",
+    "--until"
+  ]
+}

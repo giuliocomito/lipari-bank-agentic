@@ -13,6 +13,9 @@ const CLAUDE = dirname(HOOKS);
 // Il registro di audit delle prove va in una cartella temporanea e non in quello del progetto.
 const FINTO = mkdtempSync(join(tmpdir(), "prova-presidi-"));
 const env = { ...process.env, CLAUDE_PROJECT_DIR: FINTO };
+// Da PowerShell «bash» è quella di WSL, che non vede i percorsi del progetto: si usa quella di Git, come Claude Code.
+const GIT_BASH = "C:\\Program Files\\Git\\bin\\bash.exe";
+const BASH = existsSync(GIT_BASH) ? GIT_BASH : "bash";
 
 // Esegue un hook con il payload su stdin e restituisce il codice d'uscita, oppure "block".
 function esegui(script, payload) {
@@ -35,6 +38,12 @@ const rilievo = { reviewer: MF, severity: "HIGH", file: "src/main/java/com/lipar
 // Compone un'uscita di reviewer nel formato della skill, con la riga di riepilogo e il blocco JSON.
 const uscita = (rilievi) => `${MF} · MovementService.java · ${rilievi.length} rilievi\n\n\`\`\`json\n${JSON.stringify(rilievi)}\n\`\`\``;
 
+// Comandi git ammessi e vietati, usati anche dai test della suite: le due guardie applicano la stessa regola.
+const comandi = JSON.parse(readFileSync(join(HOOKS, "casi-guardia.json"), "utf8"));
+// Costruisce il caso di un comando git, con l'esito atteso dalla guardia.
+const casoGit = (atteso) => (cmd) =>
+  [`comando ${JSON.stringify(cmd).replaceAll("|", "\\|")}`, atteso, () => esegui("reviewer-guard.mjs", pre(MF, "Bash", bash(cmd)))];
+
 // @corso prova-presidi: nome del caso, esito atteso e funzione che produce l'esito ottenuto
 const casi = [
   // PreToolUse: reviewer-guard.mjs
@@ -53,6 +62,8 @@ const casi = [
   ["git blame --contents", "2", () => esegui("reviewer-guard.mjs", pre(SR, "Bash", bash("git blame --contents /etc/passwd README.md")))],
   ["git -C", "2", () => esegui("reviewer-guard.mjs", pre(MF, "Bash", bash("git -C .. log")))],
   ["git log && rm", "2", () => esegui("reviewer-guard.mjs", pre(MF, "Bash", bash("git log && rm -rf src")))],
+  ...comandi.vietati.map(casoGit("2")),
+  ...comandi.ammessi.map(casoGit("0")),
   ["reviewer con Read", "0", () => esegui("reviewer-guard.mjs", pre(AC, "Read", { file_path: "pom.xml" }))],
   ["reviewer con git log", "0", () => esegui("reviewer-guard.mjs", pre(SR, "Bash", bash("git log --oneline -5")))],
   ["reviewer con git diff main...HEAD", "0", () => esegui("reviewer-guard.mjs", pre(AP, "Bash", bash("git diff main...HEAD -- src/")))],
@@ -64,7 +75,7 @@ const casi = [
     // Il comando registrato in settings.json, lanciato con un node che non esiste, deve bloccare.
     const s = JSON.parse(readFileSync(join(CLAUDE, "settings.json"), "utf8"));
     const cmd = s.hooks.PreToolUse[0].hooks[0].command.replace(/^node /, "node-assente ");
-    return String(spawnSync("bash", ["-c", cmd], { input: "{}", env, encoding: "utf8" }).status);
+    return String(spawnSync(BASH, ["-c", cmd], { input: "{}", env, encoding: "utf8" }).status);
   }],
   // PostToolUse: review-audit.mjs registra anche security-reviewer
   ["audit di security-reviewer", "registrato", () => {

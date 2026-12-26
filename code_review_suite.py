@@ -102,9 +102,13 @@ SCHEMA_RILIEVI = {
 CHIAVI_TOKEN = {"inputTokens": "input", "outputTokens": "output",
                 "cacheReadInputTokens": "cache_letti", "cacheCreationInputTokens": "cache_scritti"}
 
-# Comandi git in lettura ammessi dalla guardia e caratteri che li concatenerebbero ad altri.
-GIT_IN_LETTURA = re.compile(r"git\s+(diff|log|show|status|blame)(\s|$)")
-PERICOLOSI = re.compile(r"[;&|<>`$()\n]|--output|--ext-diff|--textconv")
+# Regola «git in sola lettura», la stessa di reviewer-guard.mjs: sottocomandi e opzioni ammessi stanno
+# in un file comune, e casi-guardia.json prova le due guardie sugli stessi comandi.
+GIT = json.loads((RADICE / ".claude" / "hooks" / "git-in-lettura.json").read_text(encoding="utf-8"))
+# Virgolette, barre rovesciate e graffe restano fuori, perché la shell le elabora dopo il controllo.
+CARATTERI = re.compile(r"[A-Za-z0-9 _.,:@^~=+/%-]+")
+FORMA_BREVE = re.compile(r"-(\d+|[Un]\d+|L\d+,\d+)", re.ASCII)
+ESTERNO = re.compile(r"^(?:[A-Za-z]:|/|~)|(?:^|[/:])\.\.(?:/|$)")
 
 
 @dataclass
@@ -164,13 +168,31 @@ def richiesta(nome: str, bersaglio: str) -> str:
     )
 
 
+def git_in_lettura(comando: str) -> bool:
+    """Indica se il comando è git in sola lettura, sul repository e con sole opzioni note."""
+    if not CARATTERI.fullmatch(comando):
+        return False
+    programma, *resto = comando.split()
+    return (programma == "git" and bool(resto) and resto[0] in GIT["sottocomandi"]
+            and all(map(argomento_ammesso, resto[1:])))
+
+
+def argomento_ammesso(argomento: str) -> bool:
+    """Controlla un argomento: un'opzione deve essere nell'elenco, un percorso deve restare nel repository."""
+    if not argomento.startswith("-"):
+        return not ESTERNO.search(argomento)
+    nome, uguale, _ = argomento.partition("=")
+    if uguale:
+        return nome in GIT["opzioni_con_valore"]
+    return nome in GIT["opzioni"] or FORMA_BREVE.fullmatch(nome) is not None
+
+
 # @corso sdk-hooks: la callback del PreToolUse registrata in opzioni() con HookMatcher
 async def guardia(dati: dict, tool_use_id: str | None, contesto: dict) -> dict:
     """Nega la scrittura e ogni comando Bash diverso da git in lettura, come reviewer-guard.mjs.
     Scatta anche per il subagent e per gli strumenti già approvati, che can_use_tool non vedrebbe."""
     comando = str(dati.get("tool_input", {}).get("command", "")).strip()
-    if dati.get("tool_name") == "Bash" and GIT_IN_LETTURA.match(comando) \
-            and not PERICOLOSI.search(comando):
+    if dati.get("tool_name") == "Bash" and git_in_lettura(comando):
         return {}
     return {"hookSpecificOutput": {
         "hookEventName": "PreToolUse",

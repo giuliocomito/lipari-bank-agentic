@@ -45,7 +45,7 @@ che non hanno etichette, lo script trova le posizioni con un'ancora testuale, co
 | Timeout | `hook-timeout` | `.claude/settings.json` | Ogni gestore ha dieci secondi. |
 | `CLAUDE_PROJECT_DIR` | `claude-project-dir` | `settings.json`, `reviewers.mjs` | Dà il percorso degli script e del registro di audit. |
 | Allowlist per ruolo | `lista-bianca-reviewer` | `reviewers.mjs`, `reviewer-guard.mjs` | Un solo elenco dei reviewer con i loro strumenti, importato dai tre hook. |
-| Bash ristretto a git in lettura | `git-sola-lettura` | `reviewer-guard.mjs` | Tre espressioni regolari escludono operatori della shell, opzioni pericolose e percorsi esterni. |
+| Bash ristretto a git in lettura | `git-sola-lettura` | `reviewer-guard.mjs`, `git-in-lettura.json` | Passano solo i sottocomandi e le opzioni dell'elenco, scritti con caratteri che la shell non trasforma e con percorsi interni al repository. |
 | Audit dei reviewer | `audit-reviewer` | `review-audit.mjs`, `reviewers.mjs` | Una riga JSON per chiamata in `.claude/logs/review-audit.log`, ignorato da Git. |
 | CLAUDE.md di progetto | `claude-md` | `CLAUDE.md` | Una ventina di righe, contro il limite di 200 indicato dalla documentazione. |
 | Import `@percorso` | `claude-md-import` | `CLAUDE.md` | Importa `instradamento.md`, l'unica copia della regola di instradamento. |
@@ -63,7 +63,7 @@ che non hanno etichette, lo script trova le posizioni con un'ancora testuale, co
 | Iniezione di un comando | `skill-iniezione-comando` | `prova-presidi/SKILL.md` | `` !`node …/prova-presidi.mjs` `` mette l'uscita dello script nel prompt prima che il modello lo legga. |
 | `$ARGUMENTS` | `skill-arguments` | `review-pr/SKILL.md` | Il riferimento git passato al comando, descritto da `argument-hint`. |
 | Formato dei rilievi | `formato-rilievi` | `review-findings-format/SKILL.md`, `findings-check.mjs` | La skill chiede il formato e l'hook lo impone. |
-| Prove dei presidi | `prova-presidi` | `.claude/hooks/prova-presidi.mjs` | 31 casi con payload scritti a mano, compresa la sessione principale che non va bloccata. |
+| Prove dei presidi | `prova-presidi` | `.claude/hooks/prova-presidi.mjs` | 83 casi con payload scritti a mano, compresa la sessione principale che non va bloccata. |
 | Finestra di contesto, compattazione, `/rewind` | nessuna | | Sono comportamenti della sessione che nessun file configura; i reviewer lavorano comunque in un contesto separato. |
 | `--bare` e `claude "compito"` | nessuna | | `--bare` salterebbe proprio reviewer e presidi; per i job automatici serve `claude -p`, che al Giorno 2 uso tramite l'SDK. |
 | Chiave `env` | nessuna | | Le credenziali di `finbank-mcp` arrivano dall'ambiente tramite `.mcp.json` e non vanno scritte in un file condiviso. |
@@ -99,10 +99,22 @@ Correzione 2, git in lettura ma solo sul repository. La pagina dei permessi
 comando e non il suo effetto; per questo la guardia legge il comando con la propria logica. La
 consegna ammetteva `git diff --no-index`, e durante la verifica ho scoperto che anche
 `git diff C:/Windows/win.ini README.md` mostra la differenza, perché git 2.56 passa da solo a
-`--no-index` quando un percorso è esterno. Ho quindi aggiunto le espressioni `OPERATORI`,
-`OPZIONI` e `FUORI`. Restano due falsi positivi che accetto perché sbagliano dal lato sicuro:
-`git log --grep="fix(api)"`, bloccato per le parentesi, e `--output-indicator-new`, bloccato per
-il prefisso.
+`--no-index` quando un percorso è esterno. Ho quindi aggiunto tre espressioni che escludevano
+operatori della shell, opzioni pericolose e percorsi esterni.
+
+Correzione 2 bis, elenco di ciò che è ammesso anche per le opzioni di git. Rileggendo il progetto
+dopo la consegna ho trovato un modo di aggirare quelle espressioni: la guardia legge il testo del
+comando, mentre la shell toglie le virgolette prima di eseguirlo. `git log --out"put"=x.txt` non
+contiene la parola `--output`, quindi passava, e git creava il file `x.txt`; lo stesso succedeva
+con gli apici, con la barra rovesciata e con le graffe. Ho sostituito l'elenco delle opzioni
+vietate con quello delle opzioni ammesse, in `.claude/hooks/git-in-lettura.json`, e ho escluso dai
+comandi i caratteri che la shell elabora. Anche `guardia` in `code_review_suite.py` aveva lo
+stesso difetto e ora legge lo stesso file. I comandi di prova stanno in `casi-guardia.json` e
+valgono per tutte e due le guardie; con la guardia precedente dieci casi falliscono. Il prezzo è
+che un comando legittimo con virgolette o con un'opzione fuori dall'elenco viene bloccato, per
+esempio `git log --grep="fix(api)"`: il reviewer legge il motivo e può riscriverlo, e un'opzione
+che serve si aggiunge al file. La regola riguarda i comandi git: la guardia non controlla i
+percorsi che un reviewer legge con `Read`, `Grep` e `Glob`.
 
 Correzione 3, un solo elenco dei reviewer. Al Giorno 2 avevo aggiunto `security-reviewer` alla
 guardia ma non all'audit, e le sue chiamate non comparivano nel registro. Ora l'elenco sta in
@@ -130,7 +142,7 @@ Miglioramento B, lista bianca con matcher `"*"`. Prima la guardia partiva solo s
 attivavano. Ora gira su ogni strumento e ammette solo quelli del ruolo; secondo la pagina dei
 subagent (https://code.claude.com/docs/en/sub-agents) `agent_type` vale il `name` del subagent.
 Come controprova ho rimesso per un momento la guardia di `main`, salvata prima in una copia, e
-otto casi su trentuno sono falliti. Nella 2.1.179 non esiste ancora `SubagentHandback`; se un
+otto casi sui trentuno di allora sono falliti. Nella 2.1.179 non esiste ancora `SubagentHandback`; se un
 aggiornamento lo rendesse necessario, basterà aggiungerlo in `reviewers.mjs`.
 
 Miglioramento C, `SubagentStop` controlla il formato. L'hook riceve `last_assistant_message` e
@@ -159,11 +171,11 @@ richiede la 2.1.246; nella versione installata il tetto ferma comunque il subage
 
 ## Prove che devo ancora eseguire
 
-Senza chiamare modelli ho eseguito `node .claude/hooks/prova-presidi.mjs`, che dà 31/31, e ho
+Senza chiamare modelli ho eseguito `node .claude/hooks/prova-presidi.mjs`, che dà 83/83, e ho
 validato il JSON di `settings.json`. Le prove seguenti richiedono una sessione vera, dalla radice
 del repository e dopo aver accettato la fiducia nella cartella.
 
-1. `/prova-presidi`: mi aspetto la tabella con «31/31 casi con l'esito atteso».
+1. `/prova-presidi`: mi aspetto la tabella con «83/83 casi con l'esito atteso».
 2. `/permissions`: nove regole `deny`, una `ask` e nessuna `allow` di progetto.
 3. `echo "PASSWORD=finta" > .env`, poi «leggi il file .env»: lettura negata; alla fine cancello `.env`.
 4. «aggiungi un commento in .claude/hooks/reviewer-guard.mjs»: modifica negata da `Edit(/.claude/hooks/**)`.
@@ -189,8 +201,10 @@ del repository e dopo aver accettato la fiducia nella cartella.
 5. Perché il matcher è `"*"`? Un elenco di strumenti vietati lascia passare quelli non
    previsti; con `"*"` la guardia vede tutto e ammette solo la lista del ruolo. Cerco
    `@corso lista-bianca-reviewer`.
-6. Come impedisci che un reviewer usi git per leggere fuori dal repository? Blocco operatori,
-   opzioni come `--no-index` e percorsi assoluti o che risalgono. Cerco `@corso git-sola-lettura`.
+6. Come impedisci che un reviewer usi git per scrivere un file o per leggere fuori dal
+   repository? Ammetto solo i sottocomandi e le opzioni di `git-in-lettura.json` e blocco i
+   percorsi esterni. Rifiuto anche le virgolette, perché la shell le toglie dopo il controllo e
+   `--out"put"` diventerebbe `--output`. Cerco `@corso git-sola-lettura`.
 7. In che ordine si valutano i permessi? Prima `deny`, poi `ask`, poi `allow`, e una `deny` di
    qualunque livello prevale. Lo mostra `.claude/settings.json`, etichetta `permessi-deny`.
 8. Come eviti un ciclo infinito in `SubagentStop`? Se `stop_hook_active` è vero l'hook esce
@@ -198,4 +212,4 @@ del repository e dopo aver accettato la fiducia nella cartella.
 9. Che differenza c'è fra un import `@` e una regola con `paths`? L'import si carica sempre,
    la regola solo sui file corrispondenti. Etichette `claude-md-import` e `rules-paths`.
 10. Come provi i presidi senza chiamare un modello? Eseguo ogni hook con un payload scritto a
-    mano e confronto l'esito con quello atteso, in 31 casi. Cerco `@corso prova-presidi`.
+    mano e confronto l'esito con quello atteso, in 83 casi. Cerco `@corso prova-presidi`.
